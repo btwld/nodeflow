@@ -176,7 +176,7 @@ class _NodeContainerState<T, E> extends State<NodeContainer<T, E>> {
                               }),
                         },
                         child: _MeasureSize(
-                          onChange: (size) => node.measuredSize.value = size,
+                          measuredSize: node.measuredSize,
                           child: child,
                         ),
                       ),
@@ -385,33 +385,42 @@ class _NodeContainerState<T, E> extends State<NodeContainer<T, E>> {
   }
 }
 
-/// Reports its child's laid-out size via [onChange] whenever it changes.
+/// Reports its child's laid-out size when the size or [measuredSize] changes.
 ///
 /// The report is deferred to a post-frame callback so it never mutates state
 /// during layout.
 class _MeasureSize extends SingleChildRenderObjectWidget {
-  const _MeasureSize({required this.onChange, required Widget super.child});
+  const _MeasureSize({required this.measuredSize, required Widget super.child});
 
-  final ValueChanged<Size> onChange;
+  final ValueNotifier<Size> measuredSize;
 
   @override
   RenderObject createRenderObject(BuildContext context) =>
-      _MeasureSizeRenderObject(onChange);
+      _MeasureSizeRenderObject(measuredSize);
 
   @override
   void updateRenderObject(
     BuildContext context,
     _MeasureSizeRenderObject renderObject,
   ) {
-    renderObject.onChange = onChange;
+    renderObject.measuredSize = measuredSize;
   }
 }
 
 class _MeasureSizeRenderObject extends RenderProxyBox {
-  _MeasureSizeRenderObject(this.onChange);
+  _MeasureSizeRenderObject(this._measuredSize);
 
-  ValueChanged<Size> onChange;
+  ValueNotifier<Size> _measuredSize;
   Size? _lastReported;
+
+  set measuredSize(ValueNotifier<Size> value) {
+    if (identical(_measuredSize, value)) return;
+    // A new node with the same id reuses this render object. Its notifier
+    // needs a report even when the child and its constraints are unchanged.
+    _measuredSize = value;
+    _lastReported = null;
+    markNeedsLayout();
+  }
 
   @override
   void performLayout() {
@@ -421,7 +430,7 @@ class _MeasureSizeRenderObject extends RenderProxyBox {
     _lastReported = size;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!attached || _lastReported != size) return;
-      onChange(size);
+      _measuredSize.value = size;
     });
   }
 }
