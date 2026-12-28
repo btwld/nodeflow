@@ -59,10 +59,11 @@ class NodeFlow<T, E> extends StatefulWidget {
   /// height; the canvas measures and reports the laid-out size.
   final Widget Function(BuildContext context, FlowNode<T> node) nodeBuilder;
 
-  /// Resolved painter values. When `null`, the canvas resolves a [FlowTheme]
-  /// registered as a [ThemeExtension] on the ambient [Theme] (via
-  /// [FlowTheme.resolve]) once per dependency change, falling back to
-  /// [FlowTheme.dark] when none is registered.
+  /// The palette the canvas paints with. An explicit value always wins.
+  ///
+  /// When `null`, the canvas uses the nearest [FlowThemeScope] above it (via
+  /// [FlowTheme.of]) and follows that scope's changes, falling back to
+  /// [FlowTheme.dark] when there is none.
   final FlowTheme? theme;
 
   /// Whether to fit all nodes into view after the first layout.
@@ -149,9 +150,9 @@ class _NodeFlowState<T, E> extends State<NodeFlow<T, E>>
 
   FlowController<T, E> get _controller => widget.controller;
 
-  /// The theme resolved from the ambient [Theme] when [NodeFlow.theme]
-  /// is null. Recomputed in [didChangeDependencies] so theme changes re-resolve
-  /// without touching the paint path.
+  /// The theme resolved from the nearest [FlowThemeScope] when
+  /// [NodeFlow.theme] is null. Recomputed in [didChangeDependencies] so scope
+  /// changes re-resolve without touching the paint path.
   FlowTheme? _resolvedTheme;
 
   FlowTheme get _theme =>
@@ -194,9 +195,9 @@ class _NodeFlowState<T, E> extends State<NodeFlow<T, E>>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    // Resolve the canvas palette from the ambient Theme once per dependency
-    // change (never in paint()). No registered extension -> dark defaults.
-    _resolvedTheme = widget.theme == null ? FlowTheme.resolve(context) : null;
+    // Resolve the canvas palette from the nearest FlowThemeScope once per
+    // dependency change (never in paint()). No scope -> dark defaults.
+    _resolvedTheme = widget.theme == null ? FlowTheme.of(context) : null;
   }
 
   @override
@@ -214,7 +215,7 @@ class _NodeFlowState<T, E> extends State<NodeFlow<T, E>>
       if (oldWidget.animateEdges != widget.animateEdges) _syncDashAnimation();
     }
     if (oldWidget.theme != widget.theme) {
-      _resolvedTheme = widget.theme == null ? FlowTheme.resolve(context) : null;
+      _resolvedTheme = widget.theme == null ? FlowTheme.of(context) : null;
     }
   }
 

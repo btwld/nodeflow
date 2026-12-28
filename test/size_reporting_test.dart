@@ -1,6 +1,8 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:node_flow/node_flow.dart';
+
+import 'support/host.dart';
 
 void main() {
   testWidgets('measuredSize reflects an intrinsic-height child after layout', (
@@ -20,26 +22,24 @@ void main() {
     );
 
     await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: SizedBox(
-            width: 800,
-            height: 600,
-            child: NodeFlow<String, String>(
-              controller: c,
-              fitViewOnLoad: false,
-              minimap: false,
-              // Fixed width, height determined by intrinsic content.
-              nodeBuilder: (context, node) => SizedBox(
-                width: 256,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: const <Widget>[
-                    SizedBox(height: 40),
-                    SizedBox(height: 24),
-                    SizedBox(height: 16),
-                  ],
-                ),
+      host(
+        SizedBox(
+          width: 800,
+          height: 600,
+          child: NodeFlow<String, String>(
+            controller: c,
+            fitViewOnLoad: false,
+            minimap: false,
+            // Fixed width, height determined by intrinsic content.
+            nodeBuilder: (context, node) => SizedBox(
+              width: 256,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: const <Widget>[
+                  SizedBox(height: 40),
+                  SizedBox(height: 24),
+                  SizedBox(height: 16),
+                ],
               ),
             ),
           ),

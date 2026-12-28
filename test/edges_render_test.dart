@@ -1,11 +1,13 @@
 import 'dart:typed_data';
 import 'dart:ui';
 
-import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show RenderCustomPaint;
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:node_flow/src/render/edges_painter.dart';
 import 'package:node_flow/node_flow.dart';
+
+import 'support/host.dart';
 
 FlowNode<String> node(
   String id,
@@ -50,22 +52,20 @@ Future<void> pumpCanvas(
   FlowController<String, String> controller,
 ) async {
   await tester.pumpWidget(
-    MaterialApp(
-      home: Scaffold(
-        body: Center(
-          child: SizedBox(
-            width: 800,
-            height: 600,
-            child: NodeFlow<String, String>(
-              controller: controller,
-              fitViewOnLoad: false,
-              animateEdges: false,
-              minimap: false,
-              nodeBuilder: (context, n) => SizedBox(
-                key: ValueKey<String>('card-${n.id}'),
-                width: n.measuredSize.value.width,
-                height: n.measuredSize.value.height,
-              ),
+    host(
+      Center(
+        child: SizedBox(
+          width: 800,
+          height: 600,
+          child: NodeFlow<String, String>(
+            controller: controller,
+            fitViewOnLoad: false,
+            animateEdges: false,
+            minimap: false,
+            nodeBuilder: (context, n) => SizedBox(
+              key: ValueKey<String>('card-${n.id}'),
+              width: n.measuredSize.value.width,
+              height: n.measuredSize.value.height,
             ),
           ),
         ),

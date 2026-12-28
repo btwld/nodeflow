@@ -28,8 +28,9 @@ dependencies beyond the Flutter SDK.
   path math, optional animated flowing dash, hit-testing, selection,
   per-edge accent colors, and warning badges on resolvable marked edges.
 - **Minimap** — pannable overview with a viewport indicator.
-- **Zero-dependency theming** — pass a `FlowTheme`, register one as a
-  `ThemeExtension`, or use the built-in dark palette.
+- **Zero-dependency theming** — pass a `FlowTheme`, provide one with a
+  `FlowThemeScope`, or use the built-in dark palette. No Material import is
+  required.
 
 The canvas is deliberately unopinionated about persistence and history:
 serialization and undo/redo stay in your app, wired through controller
@@ -45,8 +46,8 @@ dependencies:
 ## Usage
 
 ```dart
+import 'package:flutter/widgets.dart';
 import 'package:node_flow/node_flow.dart';
-import 'package:flutter/material.dart';
 
 class EditorScreen extends StatefulWidget {
   const EditorScreen({super.key});
@@ -105,10 +106,17 @@ class _EditorScreenState extends State<EditorScreen> {
       controller: controller,
       nodeBuilder: (context, node) => SizedBox(
         width: 200,
-        child: Card(
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: const Color(0xFF1C1C21),
+            borderRadius: BorderRadius.circular(8),
+          ),
           child: Padding(
             padding: const EdgeInsets.all(16),
-            child: Text(node.data),
+            child: Text(
+              node.data,
+              style: const TextStyle(color: Color(0xFFFFFFFF)),
+            ),
           ),
         ),
       ),
@@ -127,6 +135,9 @@ class _EditorScreenState extends State<EditorScreen> {
   }
 }
 ```
+
+In a Material app, put the screen inside a `Scaffold` or `Material`; otherwise
+node text inherits Flutter's large underlined fallback style.
 
 See [`example/`](example/) for a runnable demo covering static graphs, editing,
 edge styles, and drag-to-connect.
@@ -244,27 +255,102 @@ from double-click and right-click. No built-in panel or router is required.
 
 ## Theming
 
-Resolution order: explicit widget parameter → `ThemeExtension` → dark defaults.
+The upcoming 0.3.0 release replaces the Material `ThemeExtension` from 0.2.x
+with a plain immutable `FlowTheme`. The canvas uses the same theming API in
+Material, Cupertino, and bare `WidgetsApp` apps. See the
+[migration guide](CHANGELOG.md#unreleased) for the breaking changes.
+
+Resolution order: explicit `theme:` → nearest `FlowThemeScope` → dark defaults.
 
 ```dart
-// 1. Explicit:
-NodeFlow(controller: controller, nodeBuilder: ..., theme: myFlowTheme);
+// 1. Explicit, for one canvas. This always wins.
+NodeFlow<String, void>(
+  controller: controller,
+  nodeBuilder: (context, node) => Text(node.data),
+  theme: const FlowTheme.dark().copyWith(gridGap: 24),
+);
 
-// 2. Via your app ThemeData:
+// 2. A scope, for every canvas below it.
+FlowThemeScope(
+  data: const FlowTheme.dark().copyWith(
+    background: const Color(0xFF0B1020),
+    edge: const Color(0xFF64FFDA),
+  ),
+  child: const EditorScreen(),
+);
+
+// 3. Nothing: the built-in dark palette, `FlowTheme.dark()`.
+```
+
+To cover every route, put the scope above the navigator, for example in the
+`builder` of `WidgetsApp`, `MaterialApp`, or `CupertinoApp`. Scopes do not
+merge: the nearest one supplies the whole palette. Read the palette yourself
+with `FlowTheme.of(context)`.
+
+Themes compare by value, so it is fine to build one from your design tokens
+inside `build`: an equal theme does not repaint the canvas. The only built-in
+palette is dark; for a light canvas, pass your own colors.
+
+### Material apps: keeping the palette in `ThemeData`
+
+Through 0.2.x `FlowTheme` was itself a Material `ThemeExtension`. If you want
+the canvas palette to stay in your `ThemeData`, so it switches and animates
+with `theme` and `darkTheme`, wrap it in an extension that your app owns and
+feed a `FlowThemeScope` from it:
+
+```dart
+import 'package:flutter/material.dart';
+import 'package:node_flow/node_flow.dart';
+
+/// Carries a [FlowTheme] on Material's `ThemeData`.
+class FlowThemeExtension extends ThemeExtension<FlowThemeExtension> {
+  const FlowThemeExtension(this.data);
+
+  final FlowTheme data;
+
+  @override
+  FlowThemeExtension copyWith({FlowTheme? data}) =>
+      FlowThemeExtension(data ?? this.data);
+
+  @override
+  FlowThemeExtension lerp(FlowThemeExtension? other, double t) =>
+      other == null
+      ? this
+      : FlowThemeExtension(FlowTheme.lerp(data, other.data, t));
+}
+
+/// Pass as `MaterialApp(builder: flowThemeFromMaterial)`.
+Widget flowThemeFromMaterial(BuildContext context, Widget? child) =>
+    FlowThemeScope(
+      data:
+          Theme.of(context).extension<FlowThemeExtension>()?.data ??
+          const FlowTheme.dark(),
+      child: child!,
+    );
+```
+
+```dart
 MaterialApp(
   theme: ThemeData(
     extensions: [
-      const FlowTheme.dark().copyWith(
-        background: Color(0xFF0B1020),
-        edge: Colors.tealAccent,
+      FlowThemeExtension(
+        const FlowTheme.dark().copyWith(
+          background: const Color(0xFFF4F4F6),
+          gridDot: const Color(0x24000000),
+          edge: const Color(0xFF17808E),
+        ),
       ),
     ],
   ),
-  ...
+  darkTheme: ThemeData.dark().copyWith(
+    extensions: [const FlowThemeExtension(FlowTheme.dark())],
+  ),
+  builder: flowThemeFromMaterial,
+  home: const Scaffold(body: EditorScreen()),
 );
-
-// 3. Nothing — built-in dark palette.
 ```
+
+Use whichever Material import your app already has; the recipe is the same.
 
 ## License
 

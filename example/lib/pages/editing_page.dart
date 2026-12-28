@@ -1,7 +1,8 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:node_flow/node_flow.dart';
 
 import '../demo_node.dart';
+import '../demo_shell.dart';
 
 /// Six editable nodes with selection, snapping, status updates, and navigation.
 class EditingPage extends StatefulWidget {
@@ -46,63 +47,53 @@ class _EditingPageState extends State<EditingPage> {
   }
 
   void _showNodeDetails(FlowNode<DemoNode> node) {
-    showDialog<void>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text(node.data.title),
-        content: Text('Node ID: ${node.id}'),
-        actions: <Widget>[
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(),
-            child: const Text('Close'),
-          ),
-        ],
-      ),
+    showDemoDialog(
+      context,
+      title: node.data.title,
+      description: 'Node ID: ${node.id}',
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('02 · Editing'),
-        actions: <Widget>[
-          IconButton(
-            tooltip: 'Focus Alpha',
-            onPressed: () => _controller.centerOnNode('alpha'),
-            icon: const Icon(Icons.center_focus_strong),
-          ),
-          IconButton(
-            tooltip: 'Toggle Alpha status',
-            onPressed: () => _controller.updateNodeData(
-              'alpha',
-              (data) => DemoNode(
-                data.title,
-                data.color,
-                status: data.status == DemoStatus.running
-                    ? DemoStatus.idle
-                    : DemoStatus.running,
-              ),
+    return DemoPage(
+      title: '02 · Editing',
+      actions: <Widget>[
+        DemoIconAction(
+          tooltip: 'Focus Alpha',
+          onPressed: () => _controller.centerOnNode('alpha'),
+          icon: DemoIcons.focus,
+        ),
+        DemoIconAction(
+          tooltip: 'Toggle Alpha status',
+          onPressed: () => _controller.updateNodeData(
+            'alpha',
+            (data) => DemoNode(
+              data.title,
+              data.color,
+              status: data.status == DemoStatus.running
+                  ? DemoStatus.idle
+                  : DemoStatus.running,
             ),
-            icon: const Icon(Icons.sync),
           ),
-          IconButton(
-            tooltip: 'Select all',
-            onPressed: _controller.selectAll,
-            icon: const Icon(Icons.select_all),
-          ),
-          IconButton(
-            tooltip: 'Delete selection',
-            onPressed: _controller.deleteSelection,
-            icon: const Icon(Icons.delete_outline),
-          ),
-          IconButton(
-            tooltip: 'Fit to view',
-            onPressed: () => _controller.fitView(padding: 0.2),
-            icon: const Icon(Icons.fit_screen),
-          ),
-        ],
-      ),
+          icon: DemoIcons.sync,
+        ),
+        DemoIconAction(
+          tooltip: 'Select all',
+          onPressed: _controller.selectAll,
+          icon: DemoIcons.selectAll,
+        ),
+        DemoIconAction(
+          tooltip: 'Delete selection',
+          onPressed: _controller.deleteSelection,
+          icon: DemoIcons.delete,
+        ),
+        DemoIconAction(
+          tooltip: 'Fit to view',
+          onPressed: () => _controller.fitView(padding: 0.2),
+          icon: DemoIcons.fit,
+        ),
+      ],
       body: Stack(
         children: <Widget>[
           NodeFlow<DemoNode, Object?>(

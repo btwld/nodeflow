@@ -1,11 +1,13 @@
 import 'package:flutter/gestures.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:node_flow/node_flow.dart';
 import 'package:node_flow_example/demo_node.dart';
 import 'package:node_flow_example/main.dart';
+
+import 'support/demo_finders.dart';
 
 typedef DemoController = FlowController<DemoNode, Object?>;
 
@@ -56,7 +58,7 @@ void main() {
     final controller = await openRoute(tester, 'static');
     final canvas = find.byType(NodeFlow<DemoNode, Object?>);
     final beforeZoom = controller.viewport.value.zoom;
-    await tester.tap(find.byTooltip('Zoom in'));
+    await tester.tap(demoAction('Zoom in'));
     await tester.pump();
     expect(controller.viewport.value.zoom, greaterThan(beforeZoom));
 
@@ -69,7 +71,7 @@ void main() {
     await tester.pump();
     expect(tester.getTopLeft(nodeCard('input')).dx, greaterThan(beforePan.dx));
 
-    await tester.tap(find.byTooltip('Fit to view'));
+    await tester.tap(demoAction('Fit to view'));
     await tester.pump();
     final visible = controller.viewport.value
         .getVisibleArea(canvasRect.size)
@@ -130,7 +132,7 @@ void main() {
     await tester.pump();
     expect(controller.selection.value, containsAll(<String>['alpha', 'bravo']));
 
-    await tester.tap(find.byTooltip('Delete selection'));
+    await tester.tap(demoAction('Delete selection'));
     await tester.pump();
     expect(find.byKey(const ValueKey<String>('node-alpha')), findsNothing);
     expect(find.byKey(const ValueKey<String>('node-bravo')), findsNothing);
@@ -147,7 +149,7 @@ void main() {
     final position = controller.getNode('alpha')!.position.value;
     final zoom = controller.viewport.value.zoom;
 
-    await tester.tap(find.byTooltip('Toggle Alpha status'));
+    await tester.tap(demoAction('Toggle Alpha status'));
     await tester.pump();
     expect(controller.getNode('alpha')!.data.status, DemoStatus.running);
     expect(
@@ -157,7 +159,7 @@ void main() {
     expect(controller.selection.value, {'alpha'});
     expect(controller.getNode('alpha')!.position.value, position);
 
-    await tester.tap(find.byTooltip('Focus Alpha'));
+    await tester.tap(demoAction('Focus Alpha'));
     await tester.pump();
     final canvas = find.byType(NodeFlow<DemoNode, Object?>);
     expect(
@@ -166,13 +168,13 @@ void main() {
     );
     expect(controller.viewport.value.zoom, zoom);
 
-    await tester.tap(find.byTooltip('Toggle Alpha status'));
+    await tester.tap(demoAction('Toggle Alpha status'));
     await tester.pump();
     expect(controller.getNode('alpha')!.data.status, DemoStatus.idle);
-    await tester.tap(find.byTooltip('Delete selection'));
+    await tester.tap(demoAction('Delete selection'));
     await tester.pump();
-    await tester.tap(find.byTooltip('Focus Alpha'));
-    await tester.tap(find.byTooltip('Toggle Alpha status'));
+    await tester.tap(demoAction('Focus Alpha'));
+    await tester.tap(demoAction('Toggle Alpha status'));
     await tester.pump();
     expect(nodeCard('alpha'), findsNothing);
     expect(tester.takeException(), isNull);
@@ -302,7 +304,7 @@ void main() {
       await connection.moveBy(const Offset(100, 20));
       await tester.pump();
       expect(oldController.pendingConnection.value, isNotNull);
-      await tester.pageBack();
+      await tester.tap(demoAction('Back'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 450));
       expect(
@@ -347,7 +349,7 @@ void main() {
     await tester.pump();
     expect(edge.selected.value, isTrue);
 
-    await tester.tap(find.byTooltip('Accent the TRUE path'));
+    await tester.tap(demoAction('Accent the TRUE path'));
     await tester.pump();
     expect(edge.accent, isNotNull);
     expect(controller.getEdge('e-true')!.accent, edge.accent);

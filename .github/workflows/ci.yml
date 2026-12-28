@@ -4,6 +4,8 @@ on:
   push:
     branches: [main]
   pull_request:
+  schedule:
+    - cron: "17 6 * * 1" # Mondays at 06:17 UTC
 
 permissions:
   contents: read
@@ -21,6 +23,8 @@ jobs:
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
+          # Check new stable SDK diagnostics weekly, independently of PRs and releases.
+          flutter-version-file: ${{ github.event_name != 'schedule' && '.fvmrc' || '' }}
           cache: true
       - run: flutter pub get
       - run: flutter pub get
@@ -31,6 +35,7 @@ jobs:
         working-directory: example
 
   test:
+    if: github.event_name != 'schedule'
     name: test (${{ matrix.name }})
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -38,10 +43,16 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: "3.41.0 oldest supported"
+          # The package supports 3.41. The example needs 3.44 for Remix.
+          - name: "3.41.0 oldest supported, package only"
             flutter-version: "3.41.0"
+            example: false
+          - name: "3.44.0 oldest supported by the example"
+            flutter-version: "3.44.0"
+            example: true
           - name: "latest stable"
             flutter-version: ""
+            example: true
     steps:
       - uses: actions/checkout@v5
       - uses: subosito/flutter-action@v2
@@ -49,14 +60,18 @@ jobs:
           channel: stable
           flutter-version: ${{ matrix.flutter-version }}
           cache: true
+      - run: flutter pub get --no-example
+      # A plain `flutter test` can resolve example/ again, which 3.41 cannot do.
+      - run: flutter test --no-pub
       - run: flutter pub get
-      - run: flutter test
-      - run: flutter pub get
+        if: matrix.example
         working-directory: example
       - run: flutter test
+        if: matrix.example
         working-directory: example
 
   browser:
+    if: github.event_name != 'schedule'
     name: browser (${{ matrix.name }})
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -64,14 +79,14 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: "3.41.0 oldest supported"
-            flutter-version: "3.41.0"
+          - name: "3.44.0 oldest supported by the example"
+            flutter-version: "3.44.0"
             suite: functional
           - name: "latest stable"
             flutter-version: ""
             suite: functional
-          - name: "visual, Flutter 3.41.2"
-            flutter-version: "3.41.2"
+          - name: "visual, Flutter 3.44.0"
+            flutter-version: "3.44.0"
             suite: visual
     steps:
       - uses: actions/checkout@v5

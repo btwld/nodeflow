@@ -1,5 +1,52 @@
 # Changelog
 
+## Unreleased
+
+**Breaking: `FlowTheme` no longer depends on Material.** The library no
+longer imports `package:flutter/material.dart`. It analyzes cleanly on Flutter
+3.50, where `package:flutter/material.dart` is deprecated, and themes the same
+way in Material, Cupertino, and bare `WidgetsApp` apps.
+
+- `FlowTheme` is a plain immutable value class instead of a
+  `ThemeExtension<FlowTheme>`. `ThemeData(extensions: [FlowTheme...])` no
+  longer compiles. `Theme.of(context).extension<FlowTheme>()` still compiles
+  but now always returns `null`; read `FlowTheme.of(context)` instead.
+- Added `FlowThemeScope`, an `InheritedTheme` that provides a `FlowTheme` to
+  the canvases below it, and `FlowTheme.of(context)`, which reads the nearest
+  scope and falls back to `FlowTheme.dark()`.
+- `NodeFlow` resolves its palette as explicit `theme:` → nearest
+  `FlowThemeScope` → `FlowTheme.dark()`. Canvases that pass `theme:`, or that
+  rely on the dark default, need no change.
+- `FlowTheme.lerp` is now static: `a.lerp(b, t)` becomes
+  `FlowTheme.lerp(a, b, t)`.
+- `FlowTheme` now compares by value. Rebuilding an equal theme in `build` no
+  longer repaints the canvas.
+- Deprecated `FlowTheme.resolve` in favor of `FlowTheme.of`; it now reads the
+  nearest `FlowThemeScope` and will be removed in 0.4.0.
+- The example app uses Remix `1.0.0-rc.7` on a plain `WidgetsApp` instead of
+  Material, and now needs Flutter 3.44. The package itself still supports
+  Flutter 3.41 and has no dependencies.
+
+Migration, if you registered the palette on `ThemeData`:
+
+```dart
+// Before
+MaterialApp(
+  theme: ThemeData(extensions: [myFlowTheme]),
+  home: const Scaffold(body: EditorScreen()),
+);
+
+// After
+MaterialApp(
+  builder: (context, child) =>
+      FlowThemeScope(data: myFlowTheme, child: child!),
+  home: const Scaffold(body: EditorScreen()),
+);
+```
+
+To keep the palette in `ThemeData`, with a palette per brightness and animated
+theme changes, see "Material apps" under Theming in the README.
+
 ## 0.2.2
 
 - Added node tap, double-tap, and context-menu callbacks for app-owned detail

@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:node_flow/node_flow.dart';
 
 /// Application-defined status used by the editing demo.
@@ -52,7 +52,7 @@ class DemoNodeCard extends StatelessWidget {
               Text(
                 node.data.title,
                 style: const TextStyle(
-                  color: Colors.white,
+                  color: Color(0xFFFFFFFF),
                   fontWeight: FontWeight.w600,
                   fontSize: 16,
                 ),
@@ -61,7 +61,10 @@ class DemoNodeCard extends StatelessWidget {
                 const SizedBox(height: 8),
                 Text(
                   status == DemoStatus.running ? 'Running' : 'Idle',
-                  style: const TextStyle(color: Colors.white, fontSize: 12),
+                  style: const TextStyle(
+                    color: Color(0xFFFFFFFF),
+                    fontSize: 12,
+                  ),
                 ),
               ],
               const SizedBox(height: 8),

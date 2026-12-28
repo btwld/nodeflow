@@ -1,7 +1,9 @@
-import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show RenderCustomPaint;
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:node_flow/node_flow.dart';
+
+import 'support/host.dart';
 
 FlowNode<String> node(String id, double x, double y, {Size? size}) => FlowNode(
   id: id,
@@ -122,19 +124,16 @@ void main() {
       addTearDown(c.dispose);
       c.addNode(node('a', 0, 0));
 
-      Widget canvas({required bool minimap}) => MaterialApp(
-        home: Scaffold(
-          body: SizedBox(
-            width: 800,
-            height: 600,
-            child: NodeFlow<String, String>(
-              controller: c,
-              fitViewOnLoad: false,
-              animateEdges: false,
-              minimap: minimap,
-              nodeBuilder: (context, n) =>
-                  const SizedBox(width: 120, height: 60),
-            ),
+      Widget canvas({required bool minimap}) => host(
+        SizedBox(
+          width: 800,
+          height: 600,
+          child: NodeFlow<String, String>(
+            controller: c,
+            fitViewOnLoad: false,
+            animateEdges: false,
+            minimap: minimap,
+            nodeBuilder: (context, n) => const SizedBox(width: 120, height: 60),
           ),
         ),
       );
@@ -156,19 +155,17 @@ void main() {
       c.addNode(node('a', 0, 0));
 
       await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: SizedBox(
-              width: 800,
-              height: 600,
-              child: NodeFlow<String, String>(
-                controller: c,
-                fitViewOnLoad: false,
-                animateEdges: false,
-                minimapMargin: const EdgeInsets.only(right: 16, bottom: 80),
-                nodeBuilder: (context, n) =>
-                    const SizedBox(width: 120, height: 60),
-              ),
+        host(
+          SizedBox(
+            width: 800,
+            height: 600,
+            child: NodeFlow<String, String>(
+              controller: c,
+              fitViewOnLoad: false,
+              animateEdges: false,
+              minimapMargin: const EdgeInsets.only(right: 16, bottom: 80),
+              nodeBuilder: (context, n) =>
+                  const SizedBox(width: 120, height: 60),
             ),
           ),
         ),
@@ -192,13 +189,11 @@ void main() {
       c.lastKnownScreenSize = const Size(800, 600);
 
       await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: Center(
-              child: Minimap<String, String>(
-                controller: c,
-                theme: const FlowTheme.dark(),
-              ),
+        host(
+          Center(
+            child: Minimap<String, String>(
+              controller: c,
+              theme: const FlowTheme.dark(),
             ),
           ),
         ),
@@ -228,13 +223,11 @@ void main() {
       c.lastKnownScreenSize = const Size(800, 600);
 
       await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: Center(
-              child: Minimap<String, String>(
-                controller: c,
-                theme: const FlowTheme.dark(),
-              ),
+        host(
+          Center(
+            child: Minimap<String, String>(
+              controller: c,
+              theme: const FlowTheme.dark(),
             ),
           ),
         ),
