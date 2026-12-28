@@ -90,12 +90,8 @@ abstract final class EdgePathMath {
     ];
   }
 
-  // ===========================================================================
-  // Straight
-  // ===========================================================================
-
-  /// Builds the three straight segments for a forward straight connection:
-  /// port -> extension, extension -> extension, extension -> port.
+  /// Joins the two outward port tips without rounding the bends.
+  /// A zero extension keeps the corresponding leg in the route.
   static List<PathSegment> straightSegments({
     required Offset start,
     required Offset end,
@@ -105,22 +101,15 @@ abstract final class EdgePathMath {
     double? sourceExtension,
     double? targetExtension,
   }) {
-    final startExtension = getExtendedPoint(
-      start,
-      sourceSide,
-      sourceExtension ?? portExtension,
-    );
-    final endExtension = getExtendedPoint(
-      end,
-      targetSide,
-      targetExtension ?? portExtension,
-    );
+    Offset tip(Offset anchor, PortSide side, double? length) =>
+        getExtendedPoint(anchor, side, length ?? portExtension);
 
-    return [
-      StraightSegment(end: startExtension),
-      StraightSegment(end: endExtension),
-      StraightSegment(end: end),
-    ];
+    return waypointsToSegments([
+      start,
+      tip(start, sourceSide, sourceExtension),
+      tip(end, targetSide, targetExtension),
+      end,
+    ]);
   }
 
   // ===========================================================================

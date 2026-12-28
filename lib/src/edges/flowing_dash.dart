@@ -15,7 +15,8 @@ void paintFlowingDash(
   assert(dashLength > 0 && gapLength > 0 && speed > 0);
 
   final period = dashLength + gapLength;
-  final shift = (phase * speed % 1) * period;
+  final cycles = phase * speed;
+  final shift = cycles.isFinite ? (cycles % 1) * period : 0.0;
   for (final contour in path.computeMetrics()) {
     // A dash from the preceding repeat may still overlap the origin.
     final tail = shift - gapLength;

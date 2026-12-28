@@ -38,6 +38,18 @@ void main() {
     },
   );
 
+  test('non-finite phases fall back to the stationary pattern', () {
+    final stationary = dashes(0);
+    for (final phase in [
+      double.nan,
+      double.infinity,
+      double.negativeInfinity,
+    ]) {
+      expect(dashes(phase), stationary);
+    }
+    expect(dashes(double.maxFinite, speed: 2), stationary);
+  });
+
   test('forward motion clips both ends and wraps at whole periods', () {
     expect(dashes(0.5), const [
       Rect.fromLTRB(0, 0, 2, 0),

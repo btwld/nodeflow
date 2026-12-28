@@ -95,6 +95,25 @@ void main() {
   });
 
   group('straight', () {
+    test('keeps a zero-length leg and applies the opposite override', () {
+      const start = Offset(12, 40);
+      const end = Offset(-20, 5);
+      final route = EdgePathMath.straightSegments(
+        start: start,
+        end: end,
+        sourceSide: PortSide.left,
+        targetSide: PortSide.top,
+        sourceExtension: 0,
+        targetExtension: 7,
+      );
+      expect(route, everyElement(isA<StraightSegment>()));
+      expect(route.map((step) => step.end), const [
+        start,
+        Offset(-20, -2),
+        end,
+      ]);
+    });
+
     test('emits three straight segments with port extensions', () {
       final geo = FlowEdgeStyle.straight.geometry(
         const Offset(0, 0),
