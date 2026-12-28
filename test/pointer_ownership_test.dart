@@ -69,7 +69,73 @@ Future<FlowController<String, String>> _pumpCanvas(WidgetTester tester) async {
   return c;
 }
 
+Future<void> _trackpadPan(WidgetTester tester, Offset start) async {
+  final trackpad = await tester.createGesture(kind: PointerDeviceKind.trackpad);
+  await trackpad.panZoomStart(start);
+  await trackpad.panZoomUpdate(start, pan: const Offset(0, -40));
+  await tester.pump();
+  await trackpad.panZoomUpdate(start, pan: const Offset(0, -80));
+  await tester.pump();
+  await trackpad.panZoomEnd();
+  await tester.pump();
+}
+
 void main() {
+  for (final (target, point, mode) in [
+    ('node', const Offset(160, 130), FlowInteractionMode.draggingNode),
+    ('port', const Offset(223, 130), FlowInteractionMode.draggingConnection),
+  ]) {
+    testWidgets('trackpad scroll over a $target zooms the canvas', (
+      tester,
+    ) async {
+      final c = await _pumpCanvas(tester);
+      final modes = <FlowInteractionMode>[];
+      c.mode.addListener(() => modes.add(c.mode.value));
+      await _trackpadPan(tester, point);
+
+      expect(c.viewport.value.zoom, greaterThan(1));
+      expect(
+        c.viewport.value.toGraph(ScreenPosition(point)).offset,
+        offsetMoreOrLessEquals(point),
+      );
+      expect(modes, isNot(contains(mode)));
+      expect(c.getNode('a')!.position.value.offset, const Offset(100, 100));
+      expect(c.pendingConnection.value, isNull);
+    });
+
+    testWidgets('mouse drags the $target through a trackpad pan', (
+      tester,
+    ) async {
+      final c = await _pumpCanvas(tester);
+      final mouse = await tester.startGesture(
+        point,
+        kind: PointerDeviceKind.mouse,
+      );
+      await mouse.moveBy(const Offset(40, 0));
+      await tester.pump();
+      expect(c.mode.value, mode);
+
+      // The node moved with the mouse. The port stays at its original anchor.
+      await _trackpadPan(
+        tester,
+        mode == FlowInteractionMode.draggingNode
+            ? point + const Offset(40, 0)
+            : point,
+      );
+      expect(c.mode.value, mode);
+      expect(c.viewport.value, const FlowViewport());
+      await mouse.moveBy(const Offset(20, 0));
+      await tester.pump();
+      if (mode == FlowInteractionMode.draggingNode) {
+        expect(c.getNode('a')!.position.value.dx, 160);
+      } else {
+        expect(c.pendingConnection.value!.point.dx, point.dx + 60);
+      }
+      await mouse.up();
+      expect(c.mode.value, FlowInteractionMode.idle);
+    });
+  }
+
   testWidgets('minimap click pans without clearing node selection', (
     tester,
   ) async {

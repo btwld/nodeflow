@@ -7,7 +7,7 @@ import 'package:flutter/widgets.dart';
 
 import '../controller/flow_controller.dart';
 import '../geometry/port_anchor.dart';
-import '../interaction/non_trackpad_pan_gesture_recognizer.dart';
+import '../interaction/element_drag.dart';
 import '../models/connection.dart';
 import '../models/coordinates.dart';
 import '../models/flow_node.dart';
@@ -23,8 +23,8 @@ import 'unbounded.dart';
 /// - Positions the node via a [Positioned] driven by [FlowNode.position].
 /// - Reports the child's laid-out size back into [FlowNode.measuredSize].
 /// - Handles tap (select / additive-select) and mouse/touch drag (move the
-///   selection, snapping on release). Trackpad pans bubble to the canvas'
-///   [InteractiveViewer] via [NonTrackpadPanGestureRecognizer].
+///   selection, snapping on release). The canvas [InteractiveViewer] handles
+///   trackpad gestures.
 /// - Renders a [PortHandle] per port, reporting hover and starting
 ///   drag-to-connect gestures through the canvas callbacks.
 ///
@@ -131,62 +131,51 @@ class _NodeContainerState<T, E> extends State<NodeContainer<T, E>> {
                 clipBehavior: Clip.none,
                 children: <Widget>[
                   RepaintBoundary(
-                    child: Listener(
+                    child: elementDragDetector(
+                      dragStartBehavior: DragStartBehavior.down,
+                      onStart: _handleDragStart,
+                      onUpdate: _handleDragUpdate,
+                      onEnd: _handleDragEnd,
+                      onCancel: _handleDragCancel,
                       onPointerDown: (_) {
                         _additiveAtDown = _additivePressed;
                       },
-                      child: RawGestureDetector(
-                        behavior: HitTestBehavior.deferToChild,
-                        gestures: <Type, GestureRecognizerFactory>{
-                          TapGestureRecognizer:
+                      gestures: <Type, GestureRecognizerFactory>{
+                        TapGestureRecognizer:
+                            GestureRecognizerFactoryWithHandlers<
+                              TapGestureRecognizer
+                            >(TapGestureRecognizer.new, (recognizer) {
+                              recognizer
+                                ..onTapUp = (details) {
+                                  _handleTap(details.globalPosition);
+                                }
+                                ..onSecondaryTapUp = onNodeContextMenu == null
+                                    ? null
+                                    : (details) => onNodeContextMenu!(
+                                        node,
+                                        details.globalPosition,
+                                      );
+                            }),
+                        if (onNodeContextMenu != null)
+                          LongPressGestureRecognizer:
                               GestureRecognizerFactoryWithHandlers<
-                                TapGestureRecognizer
-                              >(TapGestureRecognizer.new, (recognizer) {
-                                recognizer
-                                  ..onTapUp = (details) {
-                                    _handleTap(details.globalPosition);
+                                LongPressGestureRecognizer
+                              >(
+                                LongPressGestureRecognizer.new,
+                                (recognizer) => recognizer
+                                  ..supportedDevices = const {
+                                    PointerDeviceKind.touch,
                                   }
-                                  ..onSecondaryTapUp = onNodeContextMenu == null
-                                      ? null
-                                      : (details) => onNodeContextMenu!(
-                                          node,
-                                          details.globalPosition,
-                                        );
-                              }),
-                          if (onNodeContextMenu != null)
-                            LongPressGestureRecognizer:
-                                GestureRecognizerFactoryWithHandlers<
-                                  LongPressGestureRecognizer
-                                >(
-                                  LongPressGestureRecognizer.new,
-                                  (recognizer) => recognizer
-                                    ..supportedDevices = const {
-                                      PointerDeviceKind.touch,
-                                    }
-                                    ..onLongPressStart = (details) =>
-                                        onNodeContextMenu!(
-                                          node,
-                                          details.globalPosition,
-                                        ),
-                                ),
-                          NonTrackpadPanGestureRecognizer:
-                              GestureRecognizerFactoryWithHandlers<
-                                NonTrackpadPanGestureRecognizer
-                              >(NonTrackpadPanGestureRecognizer.new, (
-                                recognizer,
-                              ) {
-                                recognizer
-                                  ..dragStartBehavior = DragStartBehavior.down
-                                  ..onStart = _handleDragStart
-                                  ..onUpdate = _handleDragUpdate
-                                  ..onEnd = _handleDragEnd
-                                  ..onCancel = _handleDragCancel;
-                              }),
-                        },
-                        child: _MeasureSize(
-                          measuredSize: node.measuredSize,
-                          child: child,
-                        ),
+                                  ..onLongPressStart = (details) =>
+                                      onNodeContextMenu!(
+                                        node,
+                                        details.globalPosition,
+                                      ),
+                              ),
+                      },
+                      child: _MeasureSize(
+                        measuredSize: node.measuredSize,
+                        child: child,
                       ),
                     ),
                   ),
@@ -219,27 +208,25 @@ class _NodeContainerState<T, E> extends State<NodeContainer<T, E>> {
       key: ValueKey<String>('port-${node.id}-${port.id}'),
       left: localX - size / 2,
       top: localY - size / 2,
-      child: Listener(
-        onPointerDown: widget.onPortPointerDown,
-        child: ValueListenableBuilder<PendingConnection?>(
-          valueListenable: controller.pendingConnection,
-          builder: (context, pending, _) {
-            final highlighted =
-                pending != null &&
-                pending.targetNodeId == node.id &&
-                pending.targetPort?.id == port.id;
-            return PortHandle(
-              port: port,
-              theme: theme,
-              highlighted: highlighted,
-              onHoverChanged: (entered) => _reportHover(port, size, entered),
-              onDragStart: (g) => onPortDragStart(node.id, port, g),
-              onDragUpdate: onPortDragUpdate,
-              onDragEnd: onPortDragEnd,
-              onDragCancel: onPortDragCancel,
-            );
-          },
-        ),
+      child: ValueListenableBuilder<PendingConnection?>(
+        valueListenable: controller.pendingConnection,
+        builder: (context, pending, _) {
+          final highlighted =
+              pending != null &&
+              pending.targetNodeId == node.id &&
+              pending.targetPort?.id == port.id;
+          return PortHandle(
+            onPointerDown: widget.onPortPointerDown,
+            port: port,
+            theme: theme,
+            highlighted: highlighted,
+            onHoverChanged: (entered) => _reportHover(port, size, entered),
+            onDragStart: (g) => onPortDragStart(node.id, port, g),
+            onDragUpdate: onPortDragUpdate,
+            onDragEnd: onPortDragEnd,
+            onDragCancel: onPortDragCancel,
+          );
+        },
       ),
     );
   }

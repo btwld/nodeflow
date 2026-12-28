@@ -413,6 +413,32 @@ void main() {
     expect(c.mode.value, FlowInteractionMode.idle);
   });
 
+  testWidgets('pointer cancellation over a valid port never drops the wire', (
+    tester,
+  ) async {
+    final c = FlowController<String, String>();
+    addTearDown(c.dispose);
+    var drops = 0;
+    final origin = await pumpConnect(tester, c, (_) {
+      drops++;
+      return true;
+    });
+    final mouse = await tester.startGesture(
+      origin + const Offset(220, 130),
+      kind: PointerDeviceKind.mouse,
+    );
+    await mouse.moveBy(const Offset(40, 0));
+    await mouse.moveTo(origin + const Offset(400, 130));
+    await tester.pump();
+    expect(c.pendingConnection.value?.hasTarget, isTrue);
+
+    await mouse.cancel();
+    await tester.pump();
+    expect(drops, 0);
+    expect(c.pendingConnection.value, isNull);
+    expect(c.mode.value, FlowInteractionMode.idle);
+  });
+
   testWidgets('cancelling a connection drag restores idle state', (
     tester,
   ) async {

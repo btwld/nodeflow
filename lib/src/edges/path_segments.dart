@@ -4,12 +4,26 @@ import 'dart:ui';
 /// One instruction in an edge route. Its origin is the preceding endpoint,
 /// or the source anchor for the first instruction.
 sealed class PathSegment {
-  const PathSegment({required this.end, this.generateHitTestRects = true});
-
   final Offset end;
 
   /// Controls the rectangle cover only. The stroke always includes this step.
   final bool generateHitTestRects;
+
+  const PathSegment({required this.end, this.generateHitTestRects = true});
+
+  @override
+  String toString() => switch (this) {
+    StraightSegment() => 'StraightSegment(end: $end)',
+    QuadraticSegment(:final controlPoint) =>
+      'QuadraticSegment(controlPoint: $controlPoint, end: $end)',
+    CubicSegment(
+      :final controlPoint1,
+      :final controlPoint2,
+      :final curvature,
+    ) =>
+      'CubicSegment(cp1: $controlPoint1, cp2: $controlPoint2, '
+          'end: $end, curvature: $curvature)',
+  };
 
   static const double hitTestSizeMultiplier = 3;
 
@@ -94,43 +108,32 @@ sealed class PathSegment {
 /// Continue directly to [end].
 class StraightSegment extends PathSegment {
   const StraightSegment({required super.end, super.generateHitTestRects});
-
-  @override
-  String toString() => 'StraightSegment(end: $end)';
 }
 
 /// Bend toward [controlPoint] on the way to [end].
 class QuadraticSegment extends PathSegment {
-  const QuadraticSegment({
-    required this.controlPoint,
-    required super.end,
-    super.generateHitTestRects,
-  });
-
   final Offset controlPoint;
 
-  @override
-  String toString() =>
-      'QuadraticSegment(controlPoint: $controlPoint, end: $end)';
+  const QuadraticSegment({
+    required super.end,
+    required this.controlPoint,
+    super.generateHitTestRects,
+  });
 }
 
 /// A Bézier whose two handles specify the departure and arrival tangents.
 class CubicSegment extends PathSegment {
-  const CubicSegment({
-    required this.controlPoint1,
-    required this.controlPoint2,
-    required super.end,
-    this.curvature = 0.5,
-    super.generateHitTestRects,
-  });
-
   final Offset controlPoint1;
   final Offset controlPoint2;
 
   /// Routing hint retained for the resolution of the rectangle cover.
   final double curvature;
 
-  @override
-  String toString() =>
-      'CubicSegment(cp1: $controlPoint1, cp2: $controlPoint2, end: $end, curvature: $curvature)';
+  const CubicSegment({
+    required super.end,
+    required this.controlPoint1,
+    required this.controlPoint2,
+    this.curvature = 0.5,
+    super.generateHitTestRects,
+  });
 }

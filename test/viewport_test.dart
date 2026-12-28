@@ -5,6 +5,44 @@ import 'package:node_flow/node_flow.dart';
 
 void main() {
   group('FlowViewport transforms', () {
+    test('fractional zoom maps both corners and preserves displacement', () {
+      const view = FlowViewport(x: -3.5, y: 10, zoom: .25);
+      final bounds = GraphRect.fromLTWH(-10, -48, 24, 60);
+      final pixels = view.toScreenRect(bounds);
+      expect(pixels.rect, const Rect.fromLTRB(-6, -2, 0, 13));
+      expect(view.toGraphRect(pixels), bounds);
+
+      final delta = GraphOffset.fromXY(10, -2);
+      final shift = view.toScreenOffset(delta);
+      expect(shift.offset, const Offset(2.5, -.5));
+      expect(view.toGraphOffset(shift), delta);
+      expect(
+        view.toScreenRect(bounds.translate(delta)).rect,
+        pixels.rect.shift(shift.offset),
+      );
+    });
+
+    test('visible area excludes a node touching only the viewport edge', () {
+      const view = FlowViewport(x: 15, y: -20, zoom: 2.5);
+      const canvas = Size(200, 150);
+      expect(
+        view.getVisibleArea(canvas).rect,
+        const Rect.fromLTRB(-6, 8, 74, 68),
+      );
+      final node = GraphRect.fromLTWH(74, 10, 2, 2);
+      expect(view.isRectVisible(node, canvas), isFalse);
+      expect(view.isRectVisible(node.inflate(.01), canvas), isTrue);
+    });
+
+    test('copyWith preserves unspecified values and equality', () {
+      const original = FlowViewport(x: 1, y: -2, zoom: 3);
+      final changed = original.copyWith(x: 0, zoom: .5);
+      expect(changed, const FlowViewport(y: -2, zoom: .5));
+      expect(original.copyWith(y: 1), isNot(original));
+      expect({original, original.copyWith(), changed}, hasLength(2));
+      expect(changed.toString(), 'FlowViewport(x: 0.0, y: -2.0, zoom: 0.5)');
+    });
+
     test('toScreen/toGraph round-trip', () {
       const vp = FlowViewport(x: 40, y: -25, zoom: 1.5);
       const graph = GraphPosition(Offset(120, 80));

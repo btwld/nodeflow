@@ -1,6 +1,6 @@
 import 'package:flutter/widgets.dart';
 
-import '../interaction/non_trackpad_pan_gesture_recognizer.dart';
+import '../interaction/element_drag.dart';
 import '../models/flow_port.dart';
 import '../theme/flow_theme.dart';
 
@@ -10,13 +10,14 @@ import '../theme/flow_theme.dart';
 /// always-visible uppercase label. Reports hover via [onHoverChanged] and
 /// starts a drag-to-connect gesture through the drag callbacks (which receive
 /// global pointer positions so the canvas can map them into its own space).
-/// Trackpad gestures bubble to the canvas for panning.
+/// The canvas handles trackpad gestures.
 class PortHandle extends StatefulWidget {
   const PortHandle({
     super.key,
     required this.port,
     required this.theme,
     required this.onHoverChanged,
+    required this.onPointerDown,
     required this.onDragStart,
     required this.onDragUpdate,
     required this.onDragEnd,
@@ -32,6 +33,9 @@ class PortHandle extends StatefulWidget {
 
   /// Called with `true` on pointer enter and `false` on exit.
   final ValueChanged<bool> onHoverChanged;
+
+  /// Claims a handle press before the canvas receives it.
+  final PointerDownEventListener onPointerDown;
 
   /// Called when a connection drag begins, with the global pointer position.
   final void Function(Offset globalPosition) onDragStart;
@@ -97,31 +101,20 @@ class _PortHandleState extends State<PortHandle> {
       cursor: SystemMouseCursors.precise,
       onEnter: (_) => _setHovered(true),
       onExit: (_) => _setHovered(false),
-      child: RawGestureDetector(
+      child: elementDragDetector(
         behavior: HitTestBehavior.opaque,
-        gestures: <Type, GestureRecognizerFactory>{
-          NonTrackpadPanGestureRecognizer:
-              GestureRecognizerFactoryWithHandlers<
-                NonTrackpadPanGestureRecognizer
-              >(NonTrackpadPanGestureRecognizer.new, (
-                NonTrackpadPanGestureRecognizer recognizer,
-              ) {
-                recognizer.onStart = (DragStartDetails d) {
-                  _lastGlobal = d.globalPosition;
-                  widget.onDragStart(d.globalPosition);
-                };
-                recognizer.onUpdate = (DragUpdateDetails d) {
-                  _lastGlobal = d.globalPosition;
-                  widget.onDragUpdate(d.globalPosition);
-                };
-                // DragEndDetails does not reliably carry the pointer position,
-                // so use the last one seen during the drag.
-                recognizer.onEnd = (DragEndDetails d) {
-                  widget.onDragEnd(_lastGlobal);
-                };
-                recognizer.onCancel = widget.onDragCancel;
-              }),
+        onPointerDown: widget.onPointerDown,
+        onStart: (details) {
+          _lastGlobal = details.globalPosition;
+          widget.onDragStart(_lastGlobal);
         },
+        onUpdate: (details) {
+          _lastGlobal = details.globalPosition;
+          widget.onDragUpdate(_lastGlobal);
+        },
+        // A drag can end without a new position. Drop at the last sample.
+        onEnd: (_) => widget.onDragEnd(_lastGlobal),
+        onCancel: widget.onDragCancel,
         child: content,
       ),
     );
