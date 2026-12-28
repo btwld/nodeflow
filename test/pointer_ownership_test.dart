@@ -57,7 +57,11 @@ Future<FlowController<String, String>> _pumpCanvas(WidgetTester tester) async {
         controller: c,
         fitViewOnLoad: false,
         animateEdges: false,
-        nodeBuilder: (_, _) => const SizedBox(width: 120, height: 60),
+        nodeBuilder: (_, _) => const SizedBox(
+          width: 120,
+          height: 60,
+          child: ColoredBox(color: Color(0xff123456)),
+        ),
       ),
     ),
   );
@@ -152,6 +156,42 @@ void main() {
     }
   });
 
+  testWidgets('pinching with a stationary first finger preserves selection', (
+    tester,
+  ) async {
+    final c = await _pumpCanvas(tester);
+    c.select(['a']);
+    final still = await tester.startGesture(const Offset(200, 300));
+    final moving = await tester.startGesture(const Offset(400, 300));
+    await moving.moveBy(const Offset(80, 0));
+    await tester.pump();
+    await moving.moveBy(const Offset(80, 0));
+    await tester.pump();
+    await moving.up();
+    await still.up();
+
+    expect(c.viewport.value.zoom, greaterThan(1));
+    expect(c.selection.value, {'a'});
+  });
+
+  testWidgets('a canvas tap is ignored while a node or minimap is held', (
+    tester,
+  ) async {
+    final c = await _pumpCanvas(tester);
+    c.selectEdge('e');
+    const empty = Offset(50, 50);
+    for (final point in [const Offset(160, 130), tester.getCenter(_minimap)]) {
+      final held = await tester.startGesture(point);
+      await tester.tapAt(empty);
+      await held.cancel();
+      expect(c.getEdge('e')!.selected.value, isTrue, reason: 'held at $point');
+    }
+
+    // Cancelling the held pointer must allow the next single tap.
+    await tester.tapAt(empty);
+    expect(c.getEdge('e')!.selected.value, isFalse);
+  });
+
   testWidgets('a second pointer on the minimap cannot move or end a marquee', (
     tester,
   ) async {
@@ -189,6 +229,19 @@ void main() {
     await press.cancel();
     await tester.pump();
     expect(_painter(tester).projection, isNot(initial));
+  });
+
+  testWidgets('a new controller drops the previous minimap projection', (
+    tester,
+  ) async {
+    await _pumpCanvas(tester);
+    final initial = _painter(tester).projection;
+    final press = await tester.startGesture(tester.getCenter(_minimap));
+    final replacement = await _pumpCanvas(tester);
+    replacement.setViewport(const FlowViewport(x: -1600));
+    await tester.pump();
+    expect(_painter(tester).projection, isNot(initial));
+    await press.cancel();
   });
 
   testWidgets('minimap drag uses one projection across viewport rebuilds', (

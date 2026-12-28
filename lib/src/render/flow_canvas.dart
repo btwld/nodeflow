@@ -144,9 +144,10 @@ class _NodeFlowState<T, E> extends State<NodeFlow<T, E>>
   /// pan/zoom is suppressed so shift-drag draws a marquee instead of panning.
   bool _shiftHeld = false;
 
+  final _activePointers = <int>{};
   int? _childPointer;
   ({int pointer, Offset position})? _canvasDown;
-  bool _pointerMoved = false;
+  bool _tapCandidate = false;
 
   FlowController<T, E> get _controller => widget.controller;
 
@@ -334,15 +335,20 @@ class _NodeFlowState<T, E> extends State<NodeFlow<T, E>>
   void _onPointerDown(PointerDownEvent event) {
     final claimed = _childPointer == event.pointer;
     _childPointer = null;
-    if (claimed || event.buttons != kPrimaryButton || _canvasDown != null) {
+    // Count child hits too. Overlapping presses rule out a canvas tap in
+    // either order, even if the first finger stays still throughout a pinch.
+    _activePointers.add(event.pointer);
+    if (_activePointers.length > 1) {
+      _tapCandidate = false;
       return;
     }
+    if (claimed || event.buttons != kPrimaryButton) return;
     final graph = _controller.screenToGraph(
       ScreenPosition(event.localPosition),
     );
     if (_hitTestNode(graph) != null) return;
     _canvasDown = (pointer: event.pointer, position: event.localPosition);
-    _pointerMoved = false;
+    _tapCandidate = true;
     if (_shiftPressed) _controller.beginMarquee(graph);
   }
 
@@ -350,7 +356,7 @@ class _NodeFlowState<T, E> extends State<NodeFlow<T, E>>
     final down = _canvasDown;
     if (down == null || down.pointer != event.pointer) return;
     if ((event.localPosition - down.position).distance > kTouchSlop) {
-      _pointerMoved = true;
+      _tapCandidate = false;
     }
     if (_controller.mode.value == FlowInteractionMode.marquee) {
       _controller.updateMarquee(
@@ -360,13 +366,14 @@ class _NodeFlowState<T, E> extends State<NodeFlow<T, E>>
   }
 
   void _onPointerUp(PointerUpEvent event) {
+    _activePointers.remove(event.pointer);
     if (event.pointer != _canvasDown?.pointer) return;
     if (_controller.mode.value == FlowInteractionMode.marquee) {
       _controller.endMarquee();
       _resetPointer();
       return;
     }
-    if (!_pointerMoved && !_shiftPressed) {
+    if (_tapCandidate && !_shiftPressed) {
       final edge = _hitTestEdge(event.localPosition);
       _controller.clearSelection();
       if (edge != null) {
@@ -379,6 +386,7 @@ class _NodeFlowState<T, E> extends State<NodeFlow<T, E>>
   }
 
   void _onPointerCancel(PointerCancelEvent event) {
+    _activePointers.remove(event.pointer);
     if (event.pointer != _canvasDown?.pointer) return;
     if (_controller.mode.value == FlowInteractionMode.marquee) {
       _controller.endMarquee();
@@ -388,7 +396,7 @@ class _NodeFlowState<T, E> extends State<NodeFlow<T, E>>
 
   void _resetPointer() {
     _canvasDown = null;
-    _pointerMoved = false;
+    _tapCandidate = false;
   }
 
   // ---------------------------------------------------------------------------

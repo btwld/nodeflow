@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Navigating with the minimap or pinch zoom now preserves selected nodes
+  and wires. Minimap drags keep a steady scale as the viewport moves.
+- Clicking a port or using a secondary or middle mouse button on the canvas
+  now leaves the selection intact.
 - Clicking or dragging a node now deselects previously selected wires so
   pressing Delete leaves unrelated wires intact.
 

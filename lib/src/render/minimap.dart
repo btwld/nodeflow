@@ -200,6 +200,14 @@ class Minimap<T, E> extends StatefulWidget {
 class _MinimapState<T, E> extends State<Minimap<T, E>> {
   MinimapProjection? _dragProjection;
 
+  @override
+  void didUpdateWidget(covariant Minimap<T, E> oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.controller, widget.controller)) {
+      _dragProjection = null;
+    }
+  }
+
   void _releaseProjection() {
     setState(() => _dragProjection = null);
   }
