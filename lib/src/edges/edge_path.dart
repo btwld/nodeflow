@@ -21,27 +21,21 @@ abstract final class EdgePathMath {
   static bool isHorizontal(PortSide side) =>
       side == PortSide.left || side == PortSide.right;
 
-  /// Gets the extended point from a port in its facing direction.
-  ///
-  /// This ensures connections always start by moving OUTWARD from the port.
+  /// Moves [point] along the outward normal of the port by [offset].
   static Offset getExtendedPoint(
     Offset point,
     PortSide position,
     double offset,
   ) {
-    return switch (position) {
-      PortSide.right => Offset(point.dx + offset, point.dy),
-      PortSide.left => Offset(point.dx - offset, point.dy),
-      PortSide.top => Offset(point.dx, point.dy - offset),
-      PortSide.bottom => Offset(point.dx, point.dy + offset),
-    };
+    final negative = position == PortSide.left || position == PortSide.top;
+    final shift = negative ? -offset : offset;
+    return isHorizontal(position)
+        ? Offset(point.dx + shift, point.dy)
+        : Offset(point.dx, point.dy + shift);
   }
 
-  // ===========================================================================
-  // Bezier
-  // ===========================================================================
-
-  /// Creates a single cubic bezier segment for a forward connection.
+  /// Each handle uses the span along its own port axis. The two handles
+  /// can have different minimum lengths, even on parallel ports.
   static CubicSegment createBezierSegment({
     required Offset start,
     required Offset end,
@@ -52,71 +46,23 @@ abstract final class EdgePathMath {
     double? sourceExtension,
     double? targetExtension,
   }) {
-    final effectiveSourceExtension = sourceExtension ?? portExtension;
-    final effectiveTargetExtension = targetExtension ?? portExtension;
+    final span = end - start;
 
-    final cp1 = _calculateBezierControlPoint(
-      anchor: start,
-      target: end,
-      position: sourcePosition,
-      curvature: curvature,
-      portExtension: effectiveSourceExtension,
-    );
-
-    final cp2 = _calculateBezierControlPoint(
-      anchor: end,
-      target: start,
-      position: targetPosition,
-      curvature: curvature,
-      portExtension: effectiveTargetExtension,
-    );
+    Offset handle(Offset port, PortSide side, double? minimum) {
+      final axisSpan = isHorizontal(side) ? span.dx : span.dy;
+      final reach = math.max(
+        minimum ?? portExtension,
+        axisSpan.abs() * curvature,
+      );
+      return getExtendedPoint(port, side, reach);
+    }
 
     return CubicSegment(
-      controlPoint1: cp1,
-      controlPoint2: cp2,
       end: end,
       curvature: curvature,
+      controlPoint1: handle(start, sourcePosition, sourceExtension),
+      controlPoint2: handle(end, targetPosition, targetExtension),
     );
-  }
-
-  /// Matches React Flow's bezier calculation:
-  /// `offset = max(portExtension, |distance| * curvature)`.
-  static Offset _calculateBezierControlPoint({
-    required Offset anchor,
-    required Offset target,
-    required PortSide position,
-    required double curvature,
-    required double portExtension,
-  }) {
-    switch (position) {
-      case PortSide.right:
-        final offset = math.max(
-          portExtension,
-          (target.dx - anchor.dx).abs() * curvature,
-        );
-        return Offset(anchor.dx + offset, anchor.dy);
-
-      case PortSide.left:
-        final offset = math.max(
-          portExtension,
-          (target.dx - anchor.dx).abs() * curvature,
-        );
-        return Offset(anchor.dx - offset, anchor.dy);
-
-      case PortSide.bottom:
-        final offset = math.max(
-          portExtension,
-          (target.dy - anchor.dy).abs() * curvature,
-        );
-        return Offset(anchor.dx, anchor.dy + offset);
-
-      case PortSide.top:
-        final offset = math.max(
-          portExtension,
-          (target.dy - anchor.dy).abs() * curvature,
-        );
-        return Offset(anchor.dx, anchor.dy - offset);
-    }
   }
 
   /// Builds the segments for a forward bezier connection (single cubic).
@@ -144,12 +90,8 @@ abstract final class EdgePathMath {
     ];
   }
 
-  // ===========================================================================
-  // Straight
-  // ===========================================================================
-
-  /// Builds the three straight segments for a forward straight connection:
-  /// port -> extension, extension -> extension, extension -> port.
+  /// Joins the two outward port tips without rounding the bends.
+  /// A zero extension keeps the corresponding leg in the route.
   static List<PathSegment> straightSegments({
     required Offset start,
     required Offset end,
@@ -159,22 +101,15 @@ abstract final class EdgePathMath {
     double? sourceExtension,
     double? targetExtension,
   }) {
-    final startExtension = getExtendedPoint(
-      start,
-      sourceSide,
-      sourceExtension ?? portExtension,
-    );
-    final endExtension = getExtendedPoint(
-      end,
-      targetSide,
-      targetExtension ?? portExtension,
-    );
+    Offset tip(Offset anchor, PortSide side, double? length) =>
+        getExtendedPoint(anchor, side, length ?? portExtension);
 
-    return [
-      StraightSegment(end: startExtension),
-      StraightSegment(end: endExtension),
-      StraightSegment(end: end),
-    ];
+    return waypointsToSegments([
+      start,
+      tip(start, sourceSide, sourceExtension),
+      tip(end, targetSide, targetExtension),
+      end,
+    ]);
   }
 
   // ===========================================================================
@@ -246,138 +181,86 @@ abstract final class EdgePathMath {
     return out;
   }
 
-  // ===========================================================================
-  // Segment/path/hit-test builders (ported verbatim)
-  // ===========================================================================
-
-  /// Builds a [Path] from [segments] starting at [start].
+  /// Traces a single open contour through the route.
   static Path generatePathFromSegments({
     required Offset start,
     required List<PathSegment> segments,
   }) {
-    final path = Path();
-    path.moveTo(start.dx, start.dy);
-
-    for (final segment in segments) {
-      switch (segment) {
+    final stroke = Path()..moveTo(start.dx, start.dy);
+    for (final step in segments) {
+      final Offset(dx: x, dy: y) = step.end;
+      switch (step) {
+        case CubicSegment(controlPoint1: final a, controlPoint2: final b):
+          stroke.cubicTo(a.dx, a.dy, b.dx, b.dy, x, y);
+        case QuadraticSegment(controlPoint: final handle):
+          stroke.quadraticBezierTo(handle.dx, handle.dy, x, y);
         case StraightSegment():
-          path.lineTo(segment.end.dx, segment.end.dy);
-        case QuadraticSegment():
-          path.quadraticBezierTo(
-            segment.controlPoint.dx,
-            segment.controlPoint.dy,
-            segment.end.dx,
-            segment.end.dy,
-          );
-        case CubicSegment():
-          path.cubicTo(
-            segment.controlPoint1.dx,
-            segment.controlPoint1.dy,
-            segment.controlPoint2.dx,
-            segment.controlPoint2.dy,
-            segment.end.dx,
-            segment.end.dy,
-          );
+          stroke.lineTo(x, y);
       }
     }
-
-    return path;
+    return stroke;
   }
 
-  /// Generates hit-test rectangles from a list of [segments].
+  /// The origin of each step follows the route even when a step opts out
+  /// of the rectangle cover.
   static List<Rect> generateHitTestFromSegments({
     required Offset start,
     required List<PathSegment> segments,
     required double tolerance,
-  }) {
-    if (segments.isEmpty) return [];
+  }) => [
+    for (final (i, step) in segments.indexed)
+      ...step.getHitTestRects(i == 0 ? start : segments[i - 1].end, tolerance),
+  ];
 
-    final hitRects = <Rect>[];
-    Offset currentPoint = start;
-
-    for (final segment in segments) {
-      hitRects.addAll(segment.getHitTestRects(currentPoint, tolerance));
-      currentPoint = segment.end;
-    }
-
-    return hitRects;
-  }
-
-  /// Converts waypoints to path segments, inserting [QuadraticSegment]s at
-  /// perpendicular corners when [cornerRadius] > 0.
+  /// Trim the legs meeting at each square turn and join them with a curve.
   static List<PathSegment> waypointsToSegments(
     List<Offset> waypoints, {
     double cornerRadius = 0,
   }) {
-    if (waypoints.length < 2) return [];
-
-    final segments = <PathSegment>[];
-
-    if (waypoints.length == 2) {
-      segments.add(StraightSegment(end: waypoints[1]));
-      return segments;
+    final route = <PathSegment>[];
+    for (var i = 1; i < waypoints.length; i++) {
+      final vertex = waypoints[i];
+      final bend = cornerRadius >= 1 && i + 1 < waypoints.length
+          ? _roundTurn(
+              route.isEmpty ? waypoints.first : route.last.end,
+              vertex,
+              waypoints[i + 1],
+              cornerRadius,
+            )
+          : null;
+      route.add(StraightSegment(end: bend?.entry ?? vertex));
+      if (bend != null) route.add(bend.arc);
     }
+    return route;
+  }
 
-    // No corner radius - all straight segments
-    if (cornerRadius <= 0) {
-      for (int i = 1; i < waypoints.length; i++) {
-        segments.add(StraightSegment(end: waypoints[i]));
-      }
-      return segments;
-    }
+  static ({Offset entry, QuadraticSegment arc})? _roundTurn(
+    Offset from,
+    Offset vertex,
+    Offset to,
+    double radius,
+  ) {
+    final back = from - vertex;
+    final ahead = to - vertex;
+    // Reserve half of the remaining space for the next turn.
+    final trim = math.min(radius, math.min(back.distance, ahead.distance) / 2);
+    if (trim < 1) return null;
 
-    // Build segments with rounded corners
-    for (int i = 1; i < waypoints.length - 1; i++) {
-      final prev = i == 1 ? waypoints[0] : segments.last.end;
-      final current = waypoints[i];
-      final next = waypoints[i + 1];
+    bool horizontal(Offset v) => v.dy.abs() < 0.01;
+    bool vertical(Offset v) => v.dx.abs() < 0.01;
+    final turns =
+        horizontal(back) && vertical(ahead) ||
+        vertical(back) && horizontal(ahead);
+    if (!turns) return null;
 
-      final incomingVector = current - prev;
-      final outgoingVector = next - current;
-
-      if (incomingVector.distance < 0.01 || outgoingVector.distance < 0.01) {
-        segments.add(StraightSegment(end: current));
-        continue;
-      }
-
-      final incomingHorizontal = incomingVector.dy.abs() < 0.01;
-      final incomingVertical = incomingVector.dx.abs() < 0.01;
-      final outgoingHorizontal = outgoingVector.dy.abs() < 0.01;
-      final outgoingVertical = outgoingVector.dx.abs() < 0.01;
-
-      if ((incomingHorizontal && outgoingVertical) ||
-          (incomingVertical && outgoingHorizontal)) {
-        final maxRadius = math.min(
-          incomingVector.distance / 2,
-          outgoingVector.distance / 2,
-        );
-        final actualRadius = math.min(cornerRadius, maxRadius);
-
-        if (actualRadius < 1.0) {
-          segments.add(StraightSegment(end: current));
-          continue;
-        }
-
-        final inDir = incomingVector / incomingVector.distance;
-        final outDir = outgoingVector / outgoingVector.distance;
-        final cornerStart = current - (inDir * actualRadius);
-        final cornerEnd = current + (outDir * actualRadius);
-
-        segments.add(StraightSegment(end: cornerStart));
-        segments.add(
-          QuadraticSegment(
-            controlPoint: current,
-            end: cornerEnd,
-            generateHitTestRects: false,
-          ),
-        );
-      } else {
-        segments.add(StraightSegment(end: current));
-      }
-    }
-
-    segments.add(StraightSegment(end: waypoints.last));
-
-    return segments;
+    Offset tangent(Offset leg) => vertex + leg * (trim / leg.distance);
+    return (
+      entry: tangent(back),
+      arc: QuadraticSegment(
+        end: tangent(ahead),
+        controlPoint: vertex,
+        generateHitTestRects: false,
+      ),
+    );
   }
 }

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Wire selection now follows the curve more closely. The canvas skips
+  off-screen wires and keeps the existing dashed appearance.
 - Small mouse movements now count as node clicks, including Shift-clicks.
   Drags that leave nodes in place no longer commit a move.
 - Deleting a dragged node or cancelling a drag now restores pan and zoom
