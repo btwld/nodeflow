@@ -63,6 +63,31 @@ Future<Offset> pumpConnect(
 }
 
 void main() {
+  testWidgets('nodes and ports expose no scroll actions and nodes retain tap', (
+    tester,
+  ) async {
+    final c = FlowController<String, String>();
+    addTearDown(c.dispose);
+    await pumpConnect(tester, c, (_) => true);
+
+    // Search the entire canvas so unlabeled port actions are caught too.
+    expect(
+      find.semantics.byAnyAction(const [
+        SemanticsAction.scrollLeft,
+        SemanticsAction.scrollRight,
+        SemanticsAction.scrollUp,
+        SemanticsAction.scrollDown,
+      ]),
+      findsNothing,
+    );
+
+    final taps = find.semantics.byAction(SemanticsAction.tap);
+    expect(taps, findsExactly(2));
+    tester.semantics.tap(taps.first);
+    await tester.pump();
+    expect(c.selection.value, hasLength(1));
+  });
+
   testWidgets('drag output -> input invokes onConnect with a normalized '
       'request and the app adds the edge', (tester) async {
     final c = FlowController<String, String>();

@@ -6,6 +6,13 @@ final _dragDevices = Set<PointerDeviceKind>.unmodifiable(
   PointerDeviceKind.values.where((kind) => kind != PointerDeviceKind.trackpad),
 );
 
+// RawGestureDetector maps the exact PanGestureRecognizer key to accessibility
+// scroll actions. A distinct key keeps those actions from editing the graph
+// while leaving the node's tap semantics intact.
+final class _ElementPanGestureRecognizer extends PanGestureRecognizer {
+  _ElementPanGestureRecognizer() : super(supportedDevices: _dragDevices);
+}
+
 /// Recognizes a drag on a node or port alongside its other gestures.
 Widget elementDragDetector({
   required GestureDragStartCallback onStart,
@@ -32,9 +39,9 @@ Widget elementDragDetector({
       behavior: behavior,
       gestures: {
         ...gestures,
-        PanGestureRecognizer:
-            GestureRecognizerFactoryWithHandlers<PanGestureRecognizer>(
-              () => PanGestureRecognizer(supportedDevices: _dragDevices),
+        _ElementPanGestureRecognizer:
+            GestureRecognizerFactoryWithHandlers<_ElementPanGestureRecognizer>(
+              _ElementPanGestureRecognizer.new,
               (pan) => pan
                 ..dragStartBehavior = dragStartBehavior
                 ..onStart = onStart
