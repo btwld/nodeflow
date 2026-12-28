@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Clicking or dragging a node now deselects previously selected wires so
+  pressing Delete leaves unrelated wires intact.
+
 **Breaking: `FlowTheme` no longer depends on Material.** The library no
 longer imports `package:flutter/material.dart`. It analyzes cleanly on Flutter
 3.50, where `package:flutter/material.dart` is deprecated, and themes the same

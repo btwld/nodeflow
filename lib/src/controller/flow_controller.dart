@@ -449,6 +449,7 @@ class FlowController<T, E> extends ChangeNotifier {
   void beginNodeDrag(String id) {
     final node = _nodes[id];
     if (node == null || node.locked) return;
+    clearEdgeSelection();
     if (!selection.value.contains(id)) {
       _applySelection(<String>{id});
     }
@@ -693,13 +694,15 @@ class FlowController<T, E> extends ChangeNotifier {
   // Selection
   // ---------------------------------------------------------------------------
 
-  /// Selects [ids]. When [additive] is `true` the ids are unioned with the
-  /// existing selection; otherwise they replace it. Unknown ids are ignored.
+  /// Replaces the node selection with [ids], ignoring unknown ids. Selecting
+  /// any nodes clears edge selection. When [additive] is `true`, adds the nodes
+  /// to the selection and keeps selected edges.
   void select(Iterable<String> ids, {bool additive = false}) {
     final incoming = <String>{
       for (final id in ids)
         if (_nodes.containsKey(id)) id,
     };
+    if (!additive && incoming.isNotEmpty) clearEdgeSelection();
     final next = additive
         ? <String>{...selection.value, ...incoming}
         : incoming;
@@ -718,7 +721,7 @@ class FlowController<T, E> extends ChangeNotifier {
   }
 
   /// Selects every node.
-  void selectAll() => _applySelection(_nodes.keys.toSet());
+  void selectAll() => select(_nodes.keys);
 
   /// Returns whether [id] is currently selected.
   bool isSelected(String id) => selection.value.contains(id);
@@ -770,6 +773,7 @@ class FlowController<T, E> extends ChangeNotifier {
 
   /// Begins a marquee anchored at [start] (graph coordinates).
   void beginMarquee(GraphPosition start) {
+    clearEdgeSelection();
     _marqueeAnchor = start;
     mode.value = FlowInteractionMode.marquee;
     marqueeRect.value = GraphRect.fromLTWH(start.dx, start.dy, 0, 0);
