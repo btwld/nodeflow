@@ -234,7 +234,14 @@ class _NodeFlowState<T, E> extends State<NodeFlow<T, E>>
   void _cancelControllerInteraction(FlowController<T, E> controller) {
     switch (controller.mode.value) {
       case FlowInteractionMode.draggingNode:
-        controller.cancelNodeDrag();
+        // Rollback notifies position and mode listeners. Wait until the tree
+        // is unlocked, and leave any newer drag on this controller alone.
+        final session = controller.draggingNodeIds.value;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (identical(controller.draggingNodeIds.value, session)) {
+            controller.cancelNodeDrag();
+          }
+        });
       case FlowInteractionMode.draggingConnection:
         controller.endConnection();
       case FlowInteractionMode.marquee:
