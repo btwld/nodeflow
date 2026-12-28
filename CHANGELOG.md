@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Small mouse movements now count as node clicks, including Shift-clicks.
+  Drags that leave nodes in place no longer commit a move.
 - Deleting a dragged node or cancelling a drag now restores pan and zoom
   immediately. Cancelled moves return nodes to their starting positions.
 - Navigating with the minimap or pinch zoom now preserves selected nodes

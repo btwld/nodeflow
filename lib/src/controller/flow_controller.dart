@@ -421,9 +421,19 @@ class FlowController<T, E> extends ChangeNotifier {
     for (final id in _activeMove) {
       final n = _nodes[id];
       if (n == null) continue;
+      final start = _dragStartPositions[id];
+      if (start != null) {
+        // Returning to the origin must not pull the node onto a guide or
+        // grid line. The live position may already include a guide offset.
+        final anchor = _dragAnchors[id] ?? start;
+        if (aligned && anchor.translate(_dragRawOffset) == start) {
+          n.position.value = start;
+        }
+        if (n.position.value == start) continue;
+      }
       final snapped = aligned ? n.position.value : _snap(n.position.value);
       n.position.value = snapped;
-      committed[id] = snapped;
+      if (snapped != start) committed[id] = snapped;
     }
     _activeMove.clear();
     if (_dragStartPositions.isNotEmpty) {
