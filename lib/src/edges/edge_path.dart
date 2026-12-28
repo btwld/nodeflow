@@ -246,138 +246,86 @@ abstract final class EdgePathMath {
     return out;
   }
 
-  // ===========================================================================
-  // Segment/path/hit-test builders (ported verbatim)
-  // ===========================================================================
-
-  /// Builds a [Path] from [segments] starting at [start].
+  /// Traces a single open contour through the route.
   static Path generatePathFromSegments({
     required Offset start,
     required List<PathSegment> segments,
   }) {
-    final path = Path();
-    path.moveTo(start.dx, start.dy);
-
-    for (final segment in segments) {
-      switch (segment) {
+    final stroke = Path()..moveTo(start.dx, start.dy);
+    for (final step in segments) {
+      final Offset(dx: x, dy: y) = step.end;
+      switch (step) {
+        case CubicSegment(controlPoint1: final a, controlPoint2: final b):
+          stroke.cubicTo(a.dx, a.dy, b.dx, b.dy, x, y);
+        case QuadraticSegment(controlPoint: final handle):
+          stroke.quadraticBezierTo(handle.dx, handle.dy, x, y);
         case StraightSegment():
-          path.lineTo(segment.end.dx, segment.end.dy);
-        case QuadraticSegment():
-          path.quadraticBezierTo(
-            segment.controlPoint.dx,
-            segment.controlPoint.dy,
-            segment.end.dx,
-            segment.end.dy,
-          );
-        case CubicSegment():
-          path.cubicTo(
-            segment.controlPoint1.dx,
-            segment.controlPoint1.dy,
-            segment.controlPoint2.dx,
-            segment.controlPoint2.dy,
-            segment.end.dx,
-            segment.end.dy,
-          );
+          stroke.lineTo(x, y);
       }
     }
-
-    return path;
+    return stroke;
   }
 
-  /// Generates hit-test rectangles from a list of [segments].
+  /// The origin of each step follows the route even when a step opts out
+  /// of the rectangle cover.
   static List<Rect> generateHitTestFromSegments({
     required Offset start,
     required List<PathSegment> segments,
     required double tolerance,
-  }) {
-    if (segments.isEmpty) return [];
+  }) => [
+    for (final (i, step) in segments.indexed)
+      ...step.getHitTestRects(i == 0 ? start : segments[i - 1].end, tolerance),
+  ];
 
-    final hitRects = <Rect>[];
-    Offset currentPoint = start;
-
-    for (final segment in segments) {
-      hitRects.addAll(segment.getHitTestRects(currentPoint, tolerance));
-      currentPoint = segment.end;
-    }
-
-    return hitRects;
-  }
-
-  /// Converts waypoints to path segments, inserting [QuadraticSegment]s at
-  /// perpendicular corners when [cornerRadius] > 0.
+  /// Trim the legs meeting at each square turn and join them with a curve.
   static List<PathSegment> waypointsToSegments(
     List<Offset> waypoints, {
     double cornerRadius = 0,
   }) {
-    if (waypoints.length < 2) return [];
-
-    final segments = <PathSegment>[];
-
-    if (waypoints.length == 2) {
-      segments.add(StraightSegment(end: waypoints[1]));
-      return segments;
+    final route = <PathSegment>[];
+    for (var i = 1; i < waypoints.length; i++) {
+      final vertex = waypoints[i];
+      final bend = cornerRadius >= 1 && i + 1 < waypoints.length
+          ? _roundTurn(
+              route.isEmpty ? waypoints.first : route.last.end,
+              vertex,
+              waypoints[i + 1],
+              cornerRadius,
+            )
+          : null;
+      route.add(StraightSegment(end: bend?.entry ?? vertex));
+      if (bend != null) route.add(bend.arc);
     }
+    return route;
+  }
 
-    // No corner radius - all straight segments
-    if (cornerRadius <= 0) {
-      for (int i = 1; i < waypoints.length; i++) {
-        segments.add(StraightSegment(end: waypoints[i]));
-      }
-      return segments;
-    }
+  static ({Offset entry, QuadraticSegment arc})? _roundTurn(
+    Offset from,
+    Offset vertex,
+    Offset to,
+    double radius,
+  ) {
+    final back = from - vertex;
+    final ahead = to - vertex;
+    // Reserve half of the remaining space for the next turn.
+    final trim = math.min(radius, math.min(back.distance, ahead.distance) / 2);
+    if (trim < 1) return null;
 
-    // Build segments with rounded corners
-    for (int i = 1; i < waypoints.length - 1; i++) {
-      final prev = i == 1 ? waypoints[0] : segments.last.end;
-      final current = waypoints[i];
-      final next = waypoints[i + 1];
+    bool horizontal(Offset v) => v.dy.abs() < 0.01;
+    bool vertical(Offset v) => v.dx.abs() < 0.01;
+    final turns =
+        horizontal(back) && vertical(ahead) ||
+        vertical(back) && horizontal(ahead);
+    if (!turns) return null;
 
-      final incomingVector = current - prev;
-      final outgoingVector = next - current;
-
-      if (incomingVector.distance < 0.01 || outgoingVector.distance < 0.01) {
-        segments.add(StraightSegment(end: current));
-        continue;
-      }
-
-      final incomingHorizontal = incomingVector.dy.abs() < 0.01;
-      final incomingVertical = incomingVector.dx.abs() < 0.01;
-      final outgoingHorizontal = outgoingVector.dy.abs() < 0.01;
-      final outgoingVertical = outgoingVector.dx.abs() < 0.01;
-
-      if ((incomingHorizontal && outgoingVertical) ||
-          (incomingVertical && outgoingHorizontal)) {
-        final maxRadius = math.min(
-          incomingVector.distance / 2,
-          outgoingVector.distance / 2,
-        );
-        final actualRadius = math.min(cornerRadius, maxRadius);
-
-        if (actualRadius < 1.0) {
-          segments.add(StraightSegment(end: current));
-          continue;
-        }
-
-        final inDir = incomingVector / incomingVector.distance;
-        final outDir = outgoingVector / outgoingVector.distance;
-        final cornerStart = current - (inDir * actualRadius);
-        final cornerEnd = current + (outDir * actualRadius);
-
-        segments.add(StraightSegment(end: cornerStart));
-        segments.add(
-          QuadraticSegment(
-            controlPoint: current,
-            end: cornerEnd,
-            generateHitTestRects: false,
-          ),
-        );
-      } else {
-        segments.add(StraightSegment(end: current));
-      }
-    }
-
-    segments.add(StraightSegment(end: waypoints.last));
-
-    return segments;
+    Offset tangent(Offset leg) => vertex + leg * (trim / leg.distance);
+    return (
+      entry: tangent(back),
+      arc: QuadraticSegment(
+        end: tangent(ahead),
+        controlPoint: vertex,
+        generateHitTestRects: false,
+      ),
+    );
   }
 }
