@@ -144,9 +144,9 @@ class _NodeFlowState<T, E> extends State<NodeFlow<T, E>>
   /// pan/zoom is suppressed so shift-drag draws a marquee instead of panning.
   bool _shiftHeld = false;
 
-  Offset? _pointerDownLocal;
+  int? _childPointer;
+  ({int pointer, Offset position})? _canvasDown;
   bool _pointerMoved = false;
-  bool _downOnEmpty = false;
 
   FlowController<T, E> get _controller => widget.controller;
 
@@ -325,22 +325,31 @@ class _NodeFlowState<T, E> extends State<NodeFlow<T, E>>
     return null;
   }
 
+  // Hit-test entries receive the down event from child to parent. Let the
+  // actual port and minimap hits claim it before the canvas sees it.
+  void _claimChildPointer(PointerDownEvent event) {
+    _childPointer = event.pointer;
+  }
+
   void _onPointerDown(PointerDownEvent event) {
-    _pointerDownLocal = event.localPosition;
-    _pointerMoved = false;
+    final claimed = _childPointer == event.pointer;
+    _childPointer = null;
+    if (claimed || event.buttons != kPrimaryButton || _canvasDown != null) {
+      return;
+    }
     final graph = _controller.screenToGraph(
       ScreenPosition(event.localPosition),
     );
-    final hit = _hitTestNode(graph);
-    _downOnEmpty = hit == null;
-    if (hit == null && _shiftPressed) {
-      _controller.beginMarquee(graph);
-    }
+    if (_hitTestNode(graph) != null) return;
+    _canvasDown = (pointer: event.pointer, position: event.localPosition);
+    _pointerMoved = false;
+    if (_shiftPressed) _controller.beginMarquee(graph);
   }
 
   void _onPointerMove(PointerMoveEvent event) {
-    final down = _pointerDownLocal;
-    if (down != null && (event.localPosition - down).distance > kTouchSlop) {
+    final down = _canvasDown;
+    if (down == null || down.pointer != event.pointer) return;
+    if ((event.localPosition - down.position).distance > kTouchSlop) {
       _pointerMoved = true;
     }
     if (_controller.mode.value == FlowInteractionMode.marquee) {
@@ -351,12 +360,13 @@ class _NodeFlowState<T, E> extends State<NodeFlow<T, E>>
   }
 
   void _onPointerUp(PointerUpEvent event) {
+    if (event.pointer != _canvasDown?.pointer) return;
     if (_controller.mode.value == FlowInteractionMode.marquee) {
       _controller.endMarquee();
       _resetPointer();
       return;
     }
-    if (_downOnEmpty && !_pointerMoved && !_shiftPressed) {
+    if (!_pointerMoved && !_shiftPressed) {
       final edge = _hitTestEdge(event.localPosition);
       _controller.clearSelection();
       if (edge != null) {
@@ -369,6 +379,7 @@ class _NodeFlowState<T, E> extends State<NodeFlow<T, E>>
   }
 
   void _onPointerCancel(PointerCancelEvent event) {
+    if (event.pointer != _canvasDown?.pointer) return;
     if (_controller.mode.value == FlowInteractionMode.marquee) {
       _controller.endMarquee();
     }
@@ -376,9 +387,8 @@ class _NodeFlowState<T, E> extends State<NodeFlow<T, E>>
   }
 
   void _resetPointer() {
-    _pointerDownLocal = null;
+    _canvasDown = null;
     _pointerMoved = false;
-    _downOnEmpty = false;
   }
 
   // ---------------------------------------------------------------------------
@@ -624,6 +634,7 @@ class _NodeFlowState<T, E> extends State<NodeFlow<T, E>>
                         onNodeDoubleTap: widget.onNodeDoubleTap,
                         onNodeContextMenu: widget.onNodeContextMenu,
                         onPortHover: widget.onPortHover,
+                        onPortPointerDown: _claimChildPointer,
                         onPortDragStart: _onPortDragStart,
                         onPortDragUpdate: _onPortDragUpdate,
                         onPortDragEnd: _onPortDragEnd,
@@ -698,9 +709,13 @@ class _NodeFlowState<T, E> extends State<NodeFlow<T, E>>
                     Positioned(
                       right: widget.minimapMargin.right,
                       bottom: widget.minimapMargin.bottom,
-                      child: Minimap<T, E>(
-                        controller: _controller,
-                        theme: theme,
+                      child: Listener(
+                        behavior: HitTestBehavior.opaque,
+                        onPointerDown: _claimChildPointer,
+                        child: Minimap<T, E>(
+                          controller: _controller,
+                          theme: theme,
+                        ),
                       ),
                     ),
                 ],
@@ -719,6 +734,7 @@ class _NodeLayer<T, E> extends StatelessWidget {
     required this.controller,
     required this.theme,
     required this.nodeBuilder,
+    required this.onPortPointerDown,
     required this.onPortDragStart,
     required this.onPortDragUpdate,
     required this.onPortDragEnd,
@@ -737,6 +753,7 @@ class _NodeLayer<T, E> extends StatelessWidget {
   final ValueChanged<FlowNode<T>>? onNodeDoubleTap;
   final void Function(FlowNode<T> node, Offset globalPosition)?
   onNodeContextMenu;
+  final PointerDownEventListener onPortPointerDown;
   final void Function(String nodeId, FlowPort port, Offset globalPosition)
   onPortDragStart;
   final void Function(Offset globalPosition) onPortDragUpdate;
@@ -762,6 +779,7 @@ class _NodeLayer<T, E> extends StatelessWidget {
                 onNodeTap: onNodeTap,
                 onNodeDoubleTap: onNodeDoubleTap,
                 onNodeContextMenu: onNodeContextMenu,
+                onPortPointerDown: onPortPointerDown,
                 onPortDragStart: onPortDragStart,
                 onPortDragUpdate: onPortDragUpdate,
                 onPortDragEnd: onPortDragEnd,
