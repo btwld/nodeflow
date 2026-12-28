@@ -175,7 +175,7 @@ class MinimapPainter<T, E> extends CustomPainter {
 /// and the viewport indicator are painted through a [MinimapProjection].
 /// Rebuilds on graph structure, viewport, selection, and node geometry changes;
 /// it never animates.
-class Minimap<T, E> extends StatelessWidget {
+class Minimap<T, E> extends StatefulWidget {
   const Minimap({
     super.key,
     required this.controller,
@@ -194,12 +194,34 @@ class Minimap<T, E> extends StatelessWidget {
   final double padding;
 
   @override
+  State<Minimap<T, E>> createState() => _MinimapState<T, E>();
+}
+
+class _MinimapState<T, E> extends State<Minimap<T, E>> {
+  MinimapProjection? _dragProjection;
+
+  @override
+  void didUpdateWidget(covariant Minimap<T, E> oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.controller, widget.controller)) {
+      _dragProjection = null;
+    }
+  }
+
+  void _releaseProjection() {
+    setState(() => _dragProjection = null);
+  }
+
+  @override
   Widget build(BuildContext context) => ValueListenableBuilder<int>(
-    valueListenable: controller.structureVersion,
+    valueListenable: widget.controller.structureVersion,
     builder: (context, _, _) => _buildMinimap(context),
   );
 
   Widget _buildMinimap(BuildContext context) {
+    final controller = widget.controller;
+    final theme = widget.theme;
+    final size = widget.size;
     final nodeGeometry = <Listenable>[
       for (final node in controller.nodes) ...[
         node.position,
@@ -218,14 +240,18 @@ class Minimap<T, E> extends StatelessWidget {
           final visibleArea = screenSize == null || screenSize.isEmpty
               ? null
               : controller.viewport.value.getVisibleArea(screenSize);
-          final projection = computeMinimapProjection(
-            contentBounds: minimapContentBounds(
-              nodesBounds: controller.nodesBounds,
-              visibleArea: visibleArea,
-            ),
-            mapSize: size,
-            padding: padding,
-          );
+          // Recentering changes the visible area, which feeds back into the
+          // bounds. Keep painting and pointer mapping in the same frame.
+          final projection =
+              _dragProjection ??
+              computeMinimapProjection(
+                contentBounds: minimapContentBounds(
+                  nodesBounds: controller.nodesBounds,
+                  visibleArea: visibleArea,
+                ),
+                mapSize: size,
+                padding: widget.padding,
+              );
 
           void recenter(Offset local) {
             final screen = controller.lastKnownScreenSize;
@@ -254,9 +280,13 @@ class Minimap<T, E> extends StatelessWidget {
               borderRadius: BorderRadius.circular(theme.minimapRadius),
               child: GestureDetector(
                 behavior: HitTestBehavior.opaque,
+                // Capture before tap-down can recenter a held pointer.
+                onPanDown: (_) => _dragProjection = projection,
                 onTapDown: (details) => recenter(details.localPosition),
                 onPanStart: (details) => recenter(details.localPosition),
                 onPanUpdate: (details) => recenter(details.localPosition),
+                onPanEnd: (_) => _releaseProjection(),
+                onPanCancel: _releaseProjection,
                 child: CustomPaint(
                   painter: MinimapPainter<T, E>(
                     controller: controller,

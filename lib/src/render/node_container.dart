@@ -37,6 +37,7 @@ class NodeContainer<T, E> extends StatefulWidget {
     required this.controller,
     required this.theme,
     required this.child,
+    required this.onPortPointerDown,
     required this.onPortDragStart,
     required this.onPortDragUpdate,
     required this.onPortDragEnd,
@@ -66,6 +67,9 @@ class NodeContainer<T, E> extends StatefulWidget {
   /// Called for a secondary click or touch long press.
   final void Function(FlowNode<T> node, Offset globalPosition)?
   onNodeContextMenu;
+
+  /// Claims the handle hit before the canvas processes the same down event.
+  final PointerDownEventListener onPortPointerDown;
 
   /// Called when a connection drag begins from a port on this node.
   final void Function(String nodeId, FlowPort port, Offset globalPosition)
@@ -211,24 +215,27 @@ class _NodeContainerState<T, E> extends State<NodeContainer<T, E>> {
       key: ValueKey<String>('port-${node.id}-${port.id}'),
       left: localX - size / 2,
       top: localY - size / 2,
-      child: ValueListenableBuilder<PendingConnection?>(
-        valueListenable: controller.pendingConnection,
-        builder: (context, pending, _) {
-          final highlighted =
-              pending != null &&
-              pending.targetNodeId == node.id &&
-              pending.targetPort?.id == port.id;
-          return PortHandle(
-            port: port,
-            theme: theme,
-            highlighted: highlighted,
-            onHoverChanged: (entered) => _reportHover(port, size, entered),
-            onDragStart: (g) => onPortDragStart(node.id, port, g),
-            onDragUpdate: onPortDragUpdate,
-            onDragEnd: onPortDragEnd,
-            onDragCancel: onPortDragCancel,
-          );
-        },
+      child: Listener(
+        onPointerDown: widget.onPortPointerDown,
+        child: ValueListenableBuilder<PendingConnection?>(
+          valueListenable: controller.pendingConnection,
+          builder: (context, pending, _) {
+            final highlighted =
+                pending != null &&
+                pending.targetNodeId == node.id &&
+                pending.targetPort?.id == port.id;
+            return PortHandle(
+              port: port,
+              theme: theme,
+              highlighted: highlighted,
+              onHoverChanged: (entered) => _reportHover(port, size, entered),
+              onDragStart: (g) => onPortDragStart(node.id, port, g),
+              onDragUpdate: onPortDragUpdate,
+              onDragEnd: onPortDragEnd,
+              onDragCancel: onPortDragCancel,
+            );
+          },
+        ),
       ),
     );
   }
