@@ -1,7 +1,8 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:node_flow/node_flow.dart';
 
 import '../demo_node.dart';
+import '../demo_shell.dart';
 
 /// A three-node graph with camera controls for pan, zoom, and fit.
 class StaticPage extends StatefulWidget {
@@ -52,27 +53,25 @@ class _StaticPageState extends State<StaticPage> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('01 · Static camera'),
-        actions: <Widget>[
-          IconButton(
-            tooltip: 'Zoom out',
-            onPressed: _controller.zoomOut,
-            icon: const Icon(Icons.zoom_out),
-          ),
-          IconButton(
-            tooltip: 'Zoom in',
-            onPressed: _controller.zoomIn,
-            icon: const Icon(Icons.zoom_in),
-          ),
-          IconButton(
-            tooltip: 'Fit to view',
-            onPressed: () => _controller.fitView(padding: 0.2),
-            icon: const Icon(Icons.fit_screen),
-          ),
-        ],
-      ),
+    return DemoPage(
+      title: '01 · Static camera',
+      actions: <Widget>[
+        DemoIconAction(
+          tooltip: 'Zoom out',
+          onPressed: _controller.zoomOut,
+          icon: DemoIcons.zoomOut,
+        ),
+        DemoIconAction(
+          tooltip: 'Zoom in',
+          onPressed: _controller.zoomIn,
+          icon: DemoIcons.zoomIn,
+        ),
+        DemoIconAction(
+          tooltip: 'Fit to view',
+          onPressed: () => _controller.fitView(padding: 0.2),
+          icon: DemoIcons.fit,
+        ),
+      ],
       body: NodeFlow<DemoNode, Object?>(
         controller: _controller,
         nodeBuilder: (context, node) =>

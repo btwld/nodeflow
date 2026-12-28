@@ -1,8 +1,9 @@
-import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
 import 'package:node_flow/node_flow.dart';
 
 import '../demo_node.dart';
+import '../demo_shell.dart';
 
 /// Animated bezier edges, branch handles with TRUE/FALSE
 /// labels, a dangling edge with its amber badge, click-to-select edges, and
@@ -168,22 +169,20 @@ class _EdgesPageState extends State<EdgesPage> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('03 · Edges'),
-        actions: <Widget>[
-          IconButton(
-            tooltip: _pathLit ? 'Clear edge accents' : 'Accent the TRUE path',
-            onPressed: _togglePath,
-            icon: Icon(_pathLit ? Icons.route : Icons.route_outlined),
-          ),
-          IconButton(
-            tooltip: 'Fit to view',
-            onPressed: () => _controller.fitView(padding: 0.2),
-            icon: const Icon(Icons.fit_screen),
-          ),
-        ],
-      ),
+    return DemoPage(
+      title: '03 · Edges',
+      actions: <Widget>[
+        DemoIconAction(
+          tooltip: _pathLit ? 'Clear edge accents' : 'Accent the TRUE path',
+          onPressed: _togglePath,
+          icon: _pathLit ? DemoIcons.route : DemoIcons.routeOutlined,
+        ),
+        DemoIconAction(
+          tooltip: 'Fit to view',
+          onPressed: () => _controller.fitView(padding: 0.2),
+          icon: DemoIcons.fit,
+        ),
+      ],
       body: Stack(
         children: <Widget>[
           CallbackShortcuts(

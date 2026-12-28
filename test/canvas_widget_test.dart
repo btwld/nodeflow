@@ -1,9 +1,11 @@
 import 'dart:ui';
 
-import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:node_flow/node_flow.dart';
+
+import 'support/host.dart';
 
 FlowNode<String> node(String id, double x, double y, {Size? size}) => FlowNode(
   id: id,
@@ -22,25 +24,23 @@ Future<void> pumpCanvas(
   Widget Function(BuildContext, FlowNode<String>)? nodeBuilder,
 }) async {
   await tester.pumpWidget(
-    MaterialApp(
-      home: Scaffold(
-        body: Center(
-          child: SizedBox(
-            width: size.width,
-            height: size.height,
-            child: NodeFlow<String, String>(
-              controller: controller,
-              fitViewOnLoad: false,
-              minimap: false,
-              nodeBuilder:
-                  nodeBuilder ??
-                  (context, n) => Container(
-                    key: ValueKey<String>('card-${n.id}'),
-                    width: n.measuredSize.value.width,
-                    height: n.measuredSize.value.height,
-                    color: const Color(0xFF2266AA),
-                  ),
-            ),
+    host(
+      Center(
+        child: SizedBox(
+          width: size.width,
+          height: size.height,
+          child: NodeFlow<String, String>(
+            controller: controller,
+            fitViewOnLoad: false,
+            minimap: false,
+            nodeBuilder:
+                nodeBuilder ??
+                (context, n) => Container(
+                  key: ValueKey<String>('card-${n.id}'),
+                  width: n.measuredSize.value.width,
+                  height: n.measuredSize.value.height,
+                  color: const Color(0xFF2266AA),
+                ),
           ),
         ),
       ),
@@ -154,20 +154,18 @@ void main() {
     c.addNode(node('a', 0, 0, size: const Size(10, 10)));
 
     await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: SizedBox(
-            width: 800,
-            height: 600,
-            child: NodeFlow<String, String>(
-              controller: c,
-              animateEdges: false,
-              minimap: false,
-              nodeBuilder: (context, n) => const SizedBox(
-                key: ValueKey<String>('measured-fit-node'),
-                width: 1000,
-                height: 500,
-              ),
+      host(
+        SizedBox(
+          width: 800,
+          height: 600,
+          child: NodeFlow<String, String>(
+            controller: c,
+            animateEdges: false,
+            minimap: false,
+            nodeBuilder: (context, n) => const SizedBox(
+              key: ValueKey<String>('measured-fit-node'),
+              width: 1000,
+              height: 500,
             ),
           ),
         ),

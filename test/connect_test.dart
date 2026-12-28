@@ -1,8 +1,10 @@
 import 'dart:ui';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:node_flow/node_flow.dart';
+
+import 'support/host.dart';
 
 const _outPort = FlowPort(
   id: 'out',
@@ -34,24 +36,22 @@ Future<Offset> pumpConnect(
   controller.addNode(node('b', 400, 100, targetPorts));
 
   await tester.pumpWidget(
-    MaterialApp(
-      home: Scaffold(
-        body: Center(
-          child: SizedBox(
-            width: 800,
-            height: 600,
-            child: NodeFlow<String, String>(
-              controller: controller,
-              fitViewOnLoad: false,
-              animateEdges: false,
-              minimap: false,
-              onConnect: onConnect,
-              isValidConnection: isValidConnection,
-              nodeBuilder: (context, n) => SizedBox(
-                key: ValueKey<String>('card-${n.id}'),
-                width: n.measuredSize.value.width,
-                height: n.measuredSize.value.height,
-              ),
+    host(
+      Center(
+        child: SizedBox(
+          width: 800,
+          height: 600,
+          child: NodeFlow<String, String>(
+            controller: controller,
+            fitViewOnLoad: false,
+            animateEdges: false,
+            minimap: false,
+            onConnect: onConnect,
+            isValidConnection: isValidConnection,
+            nodeBuilder: (context, n) => SizedBox(
+              key: ValueKey<String>('card-${n.id}'),
+              width: n.measuredSize.value.width,
+              height: n.measuredSize.value.height,
             ),
           ),
         ),

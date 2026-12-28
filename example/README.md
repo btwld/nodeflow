@@ -8,6 +8,13 @@ with four pages:
 - **03 · Edges** — animated bezier, branches, dangling badges.
 - **04 · Connect** — ports, drag-to-connect, app-side validation, dedupe.
 
+The page chrome uses [Remix](https://pub.dev/packages/remix) `1.0.0-rc.7` and
+its icon font on a plain `WidgetsApp`; `lib/demo_shell.dart` holds the styles.
+Remix needs Flutter 3.44 or later, so this example does too. The `node_flow`
+package itself has no dependencies and still supports Flutter 3.41. To work on
+the package with Flutter 3.41 to 3.43, run `flutter pub get --no-example` and
+`flutter test --no-pub` in the repository root.
+
 Run it with:
 
 ```sh
@@ -20,7 +27,7 @@ On **02 · Editing**, use **Focus Alpha** to center that node without changing
 zoom. **Toggle Alpha status** switches its card between Idle and Running through
 `updateNodeData`. This is sample application data, not an execution engine.
 Selection and node position survive the update. Both controls safely do nothing
-if Alpha has been deleted. Double-click or right-click a node to open an ordinary Flutter details dialog.
+if Alpha has been deleted. Double-click or right-click a node to open a Remix details dialog.
 The canvas supplies the node callback; the application owns the dialog. Node
 widgets remain app-defined, so embedded buttons keep their own gestures.
 
@@ -49,7 +56,7 @@ flutter drive --driver=test_driver/integration_test.dart --target=integration_te
 ```
 
 The lifecycle suite compares cropped Chrome screenshots and is pinned to
-Flutter 3.41.2, Chrome/ChromeDriver 154.0.8037.57, and device pixel ratio 1.
+Flutter 3.44.0, Chrome/ChromeDriver 154.0.8037.57, and device pixel ratio 1.
 Run it with:
 
 ```sh

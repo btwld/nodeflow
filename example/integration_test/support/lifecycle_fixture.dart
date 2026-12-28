@@ -1,5 +1,6 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:node_flow/node_flow.dart';
+import 'package:node_flow_example/demo_shell.dart';
 
 /// A deterministic host for browser rendering and controller-binding checks.
 class LifecycleFixture extends StatefulWidget {
@@ -126,66 +127,69 @@ class LifecycleFixtureState extends State<LifecycleFixture> {
   void refreshProjection() => setState(() {});
 
   @override
-  Widget build(BuildContext context) => MaterialApp(
-    home: Scaffold(
-      body: Column(
+  Widget build(BuildContext context) => WidgetsApp(
+    color: DemoColors.background,
+    textStyle: demoTextStyle,
+    builder: (context, _) => ColoredBox(
+      color: DemoColors.background,
+      child: Column(
         children: <Widget>[
           Wrap(
             children: <Widget>[
-              TextButton(
+              DemoTextButton(
                 key: const ValueKey<String>('fixture-add'),
+                label: 'Add interior',
                 onPressed: addInterior,
-                child: const Text('Add interior'),
               ),
-              TextButton(
+              DemoTextButton(
                 key: const ValueKey<String>('fixture-move'),
+                label: 'Move interior',
                 onPressed: moveInterior,
-                child: const Text('Move interior'),
               ),
-              TextButton(
+              DemoTextButton(
                 key: const ValueKey<String>('fixture-replace'),
+                label: 'Replace interior',
                 onPressed: replaceInterior,
-                child: const Text('Replace interior'),
               ),
-              TextButton(
+              DemoTextButton(
                 key: const ValueKey<String>('fixture-resize'),
+                label: 'Resize interior',
                 onPressed: resizeInterior,
-                child: const Text('Resize interior'),
               ),
-              TextButton(
+              DemoTextButton(
                 key: const ValueKey<String>('fixture-remove'),
+                label: 'Remove interior',
                 onPressed: removeInterior,
-                child: const Text('Remove interior'),
               ),
-              TextButton(
+              DemoTextButton(
                 key: const ValueKey<String>('fixture-b'),
+                label: 'Controller B',
                 onPressed: () => showController(controllerB),
-                child: const Text('Controller B'),
               ),
-              TextButton(
+              DemoTextButton(
                 key: const ValueKey<String>('fixture-a'),
+                label: 'Controller A',
                 onPressed: () => showController(controllerA),
-                child: const Text('Controller A'),
               ),
-              TextButton(
+              DemoTextButton(
                 key: const ValueKey<String>('fixture-detached'),
+                label: 'Mutate detached',
                 onPressed: mutateDetached,
-                child: const Text('Mutate detached'),
               ),
-              TextButton(
+              DemoTextButton(
                 key: const ValueKey<String>('fixture-accent-edge'),
+                label: 'Accent edge',
                 onPressed: accentEdge,
-                child: const Text('Accent edge'),
               ),
-              TextButton(
+              DemoTextButton(
                 key: const ValueKey<String>('fixture-move-edge-target'),
+                label: 'Move edge target',
                 onPressed: moveEdgeTarget,
-                child: const Text('Move edge target'),
               ),
-              TextButton(
+              DemoTextButton(
                 key: const ValueKey<String>('fixture-delete-edge'),
+                label: 'Delete edge',
                 onPressed: deleteEdge,
-                child: const Text('Delete edge'),
               ),
             ],
           ),

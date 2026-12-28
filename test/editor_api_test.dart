@@ -1,6 +1,8 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:node_flow/node_flow.dart';
+
+import 'support/host.dart';
 
 FlowNode<String> _node({bool locked = false}) => FlowNode<String>(
   id: 'job',
@@ -150,8 +152,8 @@ void main() {
       addTearDown(controller.dispose);
       controller.addNode(_node());
       await tester.pumpWidget(
-        MaterialApp(
-          home: NodeFlow<String, void>(
+        host(
+          NodeFlow<String, void>(
             key: const ValueKey('canvas'),
             controller: controller,
             fitViewOnLoad: false,

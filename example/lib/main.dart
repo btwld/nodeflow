@@ -1,5 +1,7 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
+import 'package:node_flow/node_flow.dart';
 
+import 'demo_shell.dart';
 import 'pages/connect_page.dart';
 import 'pages/edges_page.dart';
 import 'pages/editing_page.dart';
@@ -12,13 +14,17 @@ class NodeFlowExampleApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'node_flow examples',
-      debugShowCheckedModeBanner: false,
-      theme: ThemeData.dark(
-        useMaterial3: true,
-      ).copyWith(scaffoldBackgroundColor: const Color(0xFF101013)),
-      home: const _HomePage(),
+    // Every canvas below reads its palette from this scope.
+    return FlowThemeScope(
+      data: const FlowTheme.dark(),
+      child: WidgetsApp(
+        title: 'node_flow examples',
+        color: DemoColors.background,
+        debugShowCheckedModeBanner: false,
+        textStyle: demoTextStyle,
+        pageRouteBuilder: demoPageRoute,
+        home: const _HomePage(),
+      ),
     );
   }
 }
@@ -28,45 +34,37 @@ class _HomePage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('node_flow')),
+    return DemoPage(
+      title: 'node_flow',
       body: ListView(
         children: <Widget>[
-          ListTile(
+          DemoListItem(
             key: const ValueKey<String>('route-static'),
-            leading: const Icon(Icons.center_focus_strong),
-            title: const Text('01 · Static camera'),
-            subtitle: const Text('Three nodes · pan / zoom / fit'),
-            onTap: () => Navigator.of(
-              context,
-            ).push(MaterialPageRoute<void>(builder: (_) => const StaticPage())),
+            icon: DemoIcons.camera,
+            title: '01 · Static camera',
+            subtitle: 'Three nodes · pan / zoom / fit',
+            onTap: () => pushDemoPage(context, const StaticPage()),
           ),
-          ListTile(
+          DemoListItem(
             key: const ValueKey<String>('route-editing'),
-            leading: const Icon(Icons.edit),
-            title: const Text('02 · Editing'),
-            subtitle: const Text('Drag · select · marquee · delete'),
-            onTap: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(builder: (_) => const EditingPage()),
-            ),
+            icon: DemoIcons.edit,
+            title: '02 · Editing',
+            subtitle: 'Drag · select · marquee · delete',
+            onTap: () => pushDemoPage(context, const EditingPage()),
           ),
-          ListTile(
+          DemoListItem(
             key: const ValueKey<String>('route-edges'),
-            leading: const Icon(Icons.timeline),
-            title: const Text('03 · Edges'),
-            subtitle: const Text('Animated bezier · branches · dangling badge'),
-            onTap: () => Navigator.of(
-              context,
-            ).push(MaterialPageRoute<void>(builder: (_) => const EdgesPage())),
+            icon: DemoIcons.edges,
+            title: '03 · Edges',
+            subtitle: 'Animated bezier · branches · dangling badge',
+            onTap: () => pushDemoPage(context, const EdgesPage()),
           ),
-          ListTile(
+          DemoListItem(
             key: const ValueKey<String>('route-connect'),
-            leading: const Icon(Icons.cable),
-            title: const Text('04 · Connect'),
-            subtitle: const Text('Drag-to-connect · validation · dedupe'),
-            onTap: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(builder: (_) => const ConnectPage()),
-            ),
+            icon: DemoIcons.connect,
+            title: '04 · Connect',
+            subtitle: 'Drag-to-connect · validation · dedupe',
+            onTap: () => pushDemoPage(context, const ConnectPage()),
           ),
         ],
       ),

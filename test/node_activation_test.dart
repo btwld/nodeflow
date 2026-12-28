@@ -1,8 +1,10 @@
 import 'package:flutter/gestures.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:node_flow/node_flow.dart';
+
+import 'support/host.dart';
 
 FlowController<String, void> _controller() {
   final controller = FlowController<String, void>();
@@ -24,32 +26,49 @@ Widget _canvas(
   ValueChanged<FlowNode<String>>? onNodeDoubleTap,
   void Function(FlowNode<String>, Offset)? onNodeContextMenu,
   VoidCallback? onChildTap,
-}) => MaterialApp(
-  home: Scaffold(
-    body: NodeFlow<String, void>(
-      controller: controller,
-      fitViewOnLoad: false,
-      animateEdges: false,
-      minimap: false,
-      snapGuides: false,
-      onNodeTap: onNodeTap,
-      onNodeDoubleTap: onNodeDoubleTap,
-      onNodeContextMenu: onNodeContextMenu,
-      nodeBuilder: (context, node) => Container(
-        key: ValueKey('node-card-${node.id}'),
-        width: 180,
-        height: 100,
-        color: Colors.blue,
-        child: Column(
-          children: <Widget>[
-            Text(node.data),
-            ElevatedButton(onPressed: onChildTap, child: const Text('Open')),
-          ],
-        ),
+}) => host(
+  NodeFlow<String, void>(
+    controller: controller,
+    fitViewOnLoad: false,
+    animateEdges: false,
+    minimap: false,
+    snapGuides: false,
+    onNodeTap: onNodeTap,
+    onNodeDoubleTap: onNodeDoubleTap,
+    onNodeContextMenu: onNodeContextMenu,
+    nodeBuilder: (context, node) => Container(
+      key: ValueKey('node-card-${node.id}'),
+      width: 180,
+      height: 100,
+      color: const Color(0xFF2196F3),
+      child: Column(
+        children: <Widget>[
+          Text(node.data),
+          _Button(onPressed: onChildTap, child: const Text('Open')),
+        ],
       ),
     ),
   ),
 );
+
+/// An app-owned control inside a node: an opaque tap target that takes part
+/// in the gesture arena only while enabled, as a design-system button does.
+class _Button extends StatelessWidget {
+  const _Button({required this.onPressed, required this.child});
+
+  final VoidCallback? onPressed;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => GestureDetector(
+    behavior: HitTestBehavior.opaque,
+    onTap: onPressed,
+    child: Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+      child: child,
+    ),
+  );
+}
 
 void main() {
   testWidgets(

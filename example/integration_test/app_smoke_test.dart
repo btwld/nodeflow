@@ -1,9 +1,11 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:node_flow/node_flow.dart';
 import 'package:node_flow_example/demo_node.dart';
 import 'package:node_flow_example/main.dart';
+
+import 'support/demo_finders.dart';
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
@@ -28,7 +30,7 @@ void main() {
       }
       expect(tester.takeException(), isNull);
 
-      await tester.tap(find.byTooltip('Back'));
+      await tester.tap(demoAction('Back'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 450));
       expect(find.byKey(ValueKey<String>('route-$route')), findsOneWidget);

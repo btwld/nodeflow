@@ -1,6 +1,8 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:node_flow/node_flow.dart';
+
+import 'support/host.dart';
 
 FlowController<String, String> _controller(FlowViewport viewport) {
   final controller = FlowController<String, String>(initialViewport: viewport);
@@ -17,8 +19,8 @@ FlowController<String, String> _controller(FlowViewport viewport) {
 }
 
 Widget _canvas(FlowController<String, String> controller) {
-  return MaterialApp(
-    home: SizedBox(
+  return host(
+    SizedBox(
       width: 800,
       height: 600,
       child: NodeFlow<String, String>(

@@ -1,8 +1,10 @@
-import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show RenderCustomPaint;
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:node_flow/src/render/edges_painter.dart';
 import 'package:node_flow/node_flow.dart';
+
+import 'support/host.dart';
 
 FlowNode<String> node(String id) => FlowNode(
   id: id,
@@ -29,13 +31,11 @@ void main() {
     controller.addNode(nodeAt('top-left', Offset.zero));
     controller.addNode(nodeAt('bottom-right', const Offset(100, 100)));
     await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: Center(
-            child: Minimap<String, String>(
-              controller: controller,
-              theme: const FlowTheme.dark(),
-            ),
+      host(
+        Center(
+          child: Minimap<String, String>(
+            controller: controller,
+            theme: const FlowTheme.dark(),
           ),
         ),
       ),
@@ -60,13 +60,11 @@ void main() {
     controller.addNode(node('first'));
     controller.lastKnownScreenSize = const Size(800, 600);
     await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: Center(
-            child: Minimap<String, String>(
-              controller: controller,
-              theme: const FlowTheme.dark(),
-            ),
+      host(
+        Center(
+          child: Minimap<String, String>(
+            controller: controller,
+            theme: const FlowTheme.dark(),
           ),
         ),
       ),
@@ -92,13 +90,11 @@ void main() {
     controller.addNode(node('first'));
     controller.lastKnownScreenSize = const Size(800, 600);
     await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: Center(
-            child: Minimap<String, String>(
-              controller: controller,
-              theme: const FlowTheme.dark(),
-            ),
+      host(
+        Center(
+          child: Minimap<String, String>(
+            controller: controller,
+            theme: const FlowTheme.dark(),
           ),
         ),
       ),

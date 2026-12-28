@@ -1,7 +1,8 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:node_flow/node_flow.dart';
 
 import '../demo_node.dart';
+import '../demo_shell.dart';
 
 /// Drag-to-connect with application-owned validation.
 ///
@@ -94,17 +95,15 @@ class _ConnectPageState extends State<ConnectPage> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('04 · Connect'),
-        actions: <Widget>[
-          IconButton(
-            tooltip: 'Fit to view',
-            onPressed: () => _controller.fitView(padding: 0.2),
-            icon: const Icon(Icons.fit_screen),
-          ),
-        ],
-      ),
+    return DemoPage(
+      title: '04 · Connect',
+      actions: <Widget>[
+        DemoIconAction(
+          tooltip: 'Fit to view',
+          onPressed: () => _controller.fitView(padding: 0.2),
+          icon: DemoIcons.fit,
+        ),
+      ],
       body: Stack(
         children: <Widget>[
           NodeFlow<DemoNode, Object?>(
