@@ -95,6 +95,11 @@ class _NodeContainerState<T, E> extends State<NodeContainer<T, E>> {
   bool _firstTapAdditive = false;
   Offset? _pointerDownPosition;
   bool _mousePanMayBeDoubleTap = false;
+  // Each beginNodeDrag publishes a fresh set, even for the same selection.
+  // Ignore late recognizer callbacks once that session has been cancelled.
+  Set<String>? _dragSession;
+  bool get _ownsDrag =>
+      identical(_dragSession, controller.draggingNodeIds.value);
 
   FlowNode<T> get node => widget.node;
   FlowController<T, E> get controller => widget.controller;
@@ -351,8 +356,13 @@ class _NodeContainerState<T, E> extends State<NodeContainer<T, E>> {
       return;
     }
     _dispatchPendingTap();
+    _beginDrag();
+  }
+
+  void _beginDrag() {
     if (node.locked) return;
     controller.beginNodeDrag(node.id);
+    _dragSession = controller.draggingNodeIds.value;
   }
 
   void _handleDragUpdate(DragUpdateDetails details) {
@@ -364,9 +374,9 @@ class _NodeContainerState<T, E> extends State<NodeContainer<T, E>> {
       }
       _mousePanMayBeDoubleTap = false;
       _dispatchPendingTap();
-      if (!node.locked) controller.beginNodeDrag(node.id);
+      _beginDrag();
     }
-    if (node.locked) return;
+    if (!_ownsDrag || node.locked) return;
     // `details.delta` is already in graph coordinates because this recognizer
     // lives inside the InteractiveViewer's transformed subtree.
     controller.moveNodeBy(node.id, GraphOffset(details.delta));
@@ -382,13 +392,15 @@ class _NodeContainerState<T, E> extends State<NodeContainer<T, E>> {
       onNodeDoubleTap?.call(node);
       return;
     }
-    controller.endNodeDrag();
+    if (_ownsDrag) controller.endNodeDrag();
+    _dragSession = null;
   }
 
   void _handleDragCancel() {
     if (_mousePanMayBeDoubleTap) _dispatchPendingTap();
     _mousePanMayBeDoubleTap = false;
-    controller.cancelNodeDrag();
+    if (_ownsDrag) controller.cancelNodeDrag();
+    _dragSession = null;
   }
 }
 

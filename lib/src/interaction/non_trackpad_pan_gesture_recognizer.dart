@@ -52,6 +52,18 @@ class NonTrackpadPanGestureRecognizer extends PanGestureRecognizer {
     if (event.kind == PointerDeviceKind.trackpad) {
       return;
     }
+    // Flutter ends an accepted pan even on PointerCancelEvent. Let it clean
+    // up pointer tracking, but route that end to cancellation, not a drop.
+    if (event is PointerCancelEvent) {
+      final end = onEnd;
+      onEnd = (_) => onCancel?.call();
+      try {
+        super.handleEvent(event);
+      } finally {
+        onEnd = end;
+      }
+      return;
+    }
     super.handleEvent(event);
   }
 

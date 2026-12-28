@@ -156,6 +156,8 @@ class FlowController<T, E> extends ChangeNotifier {
   // cumulative pointer travel past the threshold, not one fast event.
   final Map<String, GraphPosition> _dragStartPositions =
       <String, GraphPosition>{};
+  // Re-anchoring a locked or replaced node must not change its rollback point.
+  final Map<String, GraphPosition> _dragAnchors = {};
   GraphOffset _dragRawOffset = GraphOffset.zero;
 
   // Anchor of the in-flight marquee, in graph coordinates.
@@ -193,7 +195,7 @@ class FlowController<T, E> extends ChangeNotifier {
     if (_dragStartPositions.containsKey(node.id)) {
       // Re-anchor an in-flight drag so the caller-supplied position wins and
       // the drag continues from it instead of reverting on the next event.
-      _dragStartPositions[node.id] = node.position.value.translate(
+      _dragAnchors[node.id] = node.position.value.translate(
         _dragRawOffset * -1,
       );
     }
@@ -227,7 +229,8 @@ class FlowController<T, E> extends ChangeNotifier {
     );
   }
 
-  /// Removes the node with [id] and every edge incident to it.
+  /// Removes the node with [id] and every edge incident to it. Removing a
+  /// dragged node cancels the drag for the rest of the group too.
   void removeNode(String id) {
     final node = _nodes.remove(id);
     if (node == null) return;
@@ -239,7 +242,7 @@ class FlowController<T, E> extends ChangeNotifier {
     });
 
     _activeMove.remove(id);
-    _dragStartPositions.remove(id);
+    if (_dragStartPositions.containsKey(id)) cancelNodeDrag();
     if (selection.value.contains(id)) {
       final next = <String>{...selection.value}..remove(id);
       selection.value = Set<String>.unmodifiable(next);
@@ -346,12 +349,13 @@ class FlowController<T, E> extends ChangeNotifier {
       if (n.locked) {
         // Keep a node locked mid-drag anchored where it stopped, so it does
         // not teleport by the travel it sat out if it unlocks mid-drag.
-        _dragStartPositions[entry.key] = n.position.value.translate(
+        _dragAnchors[entry.key] = n.position.value.translate(
           _dragRawOffset * -1,
         );
         continue;
       }
-      moving.add((n, entry.value.translate(_dragRawOffset)));
+      final anchor = _dragAnchors[entry.key] ?? entry.value;
+      moving.add((n, anchor.translate(_dragRawOffset)));
     }
     if (moving.isEmpty) {
       _clearGuides();
@@ -427,6 +431,7 @@ class FlowController<T, E> extends ChangeNotifier {
         final n = _nodes[id];
         if (n != null) _dragStartPositions[id] = n.position.value;
       }
+      _dragAnchors.clear();
       _dragRawOffset = GraphOffset.zero;
     }
     if (committed.isNotEmpty) onMoveCommitted?.call(committed);
@@ -458,6 +463,7 @@ class FlowController<T, E> extends ChangeNotifier {
       for (final nid in selection.value)
         if (_nodes[nid]?.locked == false) nid,
     };
+    _dragAnchors.clear();
     _dragStartPositions
       ..clear()
       ..addEntries([
@@ -475,12 +481,7 @@ class FlowController<T, E> extends ChangeNotifier {
     try {
       commitMove();
     } finally {
-      _dragStartPositions.clear();
-      _dragRawOffset = GraphOffset.zero;
-      if (draggingNodeIds.value.isNotEmpty) {
-        draggingNodeIds.value = const <String>{};
-      }
-      mode.value = FlowInteractionMode.idle;
+      _clearNodeDrag();
     }
   }
 
@@ -492,17 +493,17 @@ class FlowController<T, E> extends ChangeNotifier {
   /// without ever starting a drag, and that must not disturb another
   /// in-flight gesture's [mode].
   void cancelNodeDrag() {
-    if (_dragStartPositions.isEmpty &&
-        mode.value != FlowInteractionMode.draggingNode) {
-      return;
-    }
+    if (_dragStartPositions.isEmpty) return;
     for (final entry in _dragStartPositions.entries) {
-      final n = _nodes[entry.key];
-      if (n == null) continue;
-      if (!n.locked) n.position.value = entry.value;
       _activeMove.remove(entry.key);
+      _nodes[entry.key]?.position.value = entry.value;
     }
+    _clearNodeDrag();
+  }
+
+  void _clearNodeDrag() {
     _dragStartPositions.clear();
+    _dragAnchors.clear();
     _dragRawOffset = GraphOffset.zero;
     _clearGuides();
     if (draggingNodeIds.value.isNotEmpty) {
@@ -930,6 +931,9 @@ class FlowController<T, E> extends ChangeNotifier {
 
   @override
   void dispose() {
+    // A canvas detached this frame may still have a deferred cancellation.
+    _dragStartPositions.clear();
+    _dragAnchors.clear();
     for (final node in _nodes.values) {
       node.dispose();
     }

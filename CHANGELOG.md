@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Deleting a dragged node or cancelling a drag now restores pan and zoom
+  immediately. Cancelled moves return nodes to their starting positions.
 - Navigating with the minimap or pinch zoom now preserves selected nodes
   and wires. Minimap drags keep a steady scale as the viewport moves.
 - Clicking a port or using a secondary or middle mouse button on the canvas
