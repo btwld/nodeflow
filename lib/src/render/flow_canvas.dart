@@ -112,8 +112,8 @@ class NodeFlow<T, E> extends StatefulWidget {
   final ValueChanged<FlowNode<T>>? onNodeTap;
 
   /// Called instead of [onNodeTap] after a double tap selects the node.
-  /// Enabling this callback delays single-tap recognition by Flutter's
-  /// double-tap interval.
+  /// Selection updates on the first tap. Only [onNodeTap] waits for
+  /// Flutter's double-tap interval.
   final ValueChanged<FlowNode<T>>? onNodeDoubleTap;
 
   /// Called on a secondary click or touch long press with global coordinates.

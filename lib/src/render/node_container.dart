@@ -89,12 +89,12 @@ class NodeContainer<T, E> extends StatefulWidget {
 }
 
 class _NodeContainerState<T, E> extends State<NodeContainer<T, E>> {
+  static const _mouseDragSlop = 4.0;
+
   bool _additiveAtDown = false;
   Timer? _singleTapTimer;
   Offset? _firstTapPosition;
-  bool _firstTapAdditive = false;
-  Offset? _pointerDownPosition;
-  bool _mousePanMayBeDoubleTap = false;
+  DragStartDetails? _pendingMouseDrag;
   // Each beginNodeDrag publishes a fresh set, even for the same selection.
   // Ignore late recognizer callbacks once that session has been cancelled.
   Set<String>? _dragSession;
@@ -132,9 +132,8 @@ class _NodeContainerState<T, E> extends State<NodeContainer<T, E>> {
                 children: <Widget>[
                   RepaintBoundary(
                     child: Listener(
-                      onPointerDown: (event) {
+                      onPointerDown: (_) {
                         _additiveAtDown = _additivePressed;
-                        _pointerDownPosition = event.position;
                       },
                       child: RawGestureDetector(
                         behavior: HitTestBehavior.deferToChild,
@@ -144,10 +143,9 @@ class _NodeContainerState<T, E> extends State<NodeContainer<T, E>> {
                                 TapGestureRecognizer
                               >(TapGestureRecognizer.new, (recognizer) {
                                 recognizer
-                                  ..onTapCancel = () {
-                                    _additiveAtDown = false;
+                                  ..onTapUp = (details) {
+                                    _handleTap(details.globalPosition);
                                   }
-                                  ..onTapUp = _handleTapUp
                                   ..onSecondaryTapUp = onNodeContextMenu == null
                                       ? null
                                       : (details) => onNodeContextMenu!(
@@ -178,6 +176,7 @@ class _NodeContainerState<T, E> extends State<NodeContainer<T, E>> {
                                 recognizer,
                               ) {
                                 recognizer
+                                  ..dragStartBehavior = DragStartBehavior.down
                                   ..onStart = _handleDragStart
                                   ..onUpdate = _handleDragUpdate
                                   ..onEnd = _handleDragEnd
@@ -279,51 +278,42 @@ class _NodeContainerState<T, E> extends State<NodeContainer<T, E>> {
         keys.contains(LogicalKeyboardKey.controlRight);
   }
 
-  void _handleTapUp(TapUpDetails details) {
-    final additive = _additiveAtDown;
-    _additiveAtDown = false;
-    if (onNodeDoubleTap == null) {
-      _dispatchTap(additive);
-      return;
-    }
-
-    final firstPosition = _firstTapPosition;
-    if (_singleTapTimer != null && firstPosition != null) {
-      if ((details.globalPosition - firstPosition).distance <= kDoubleTapSlop) {
+  void _handleTap(Offset position) {
+    final first = _firstTapPosition;
+    if (first != null) {
+      if ((position - first).distance <= kDoubleTapSlop) {
         _cancelPendingTap();
-        controller.select(<String>[node.id]);
         onNodeDoubleTap?.call(node);
         return;
       }
       _dispatchPendingTap();
     }
 
-    _firstTapPosition = details.globalPosition;
-    _firstTapAdditive = additive;
+    // Apply selection once on the first tap. Only activation waits for a
+    // possible second tap, so the timer cannot overwrite a newer selection.
+    if (_additiveAtDown) {
+      controller.toggle(node.id);
+    } else {
+      controller.select(<String>[node.id]);
+    }
+    if (onNodeDoubleTap == null) {
+      onNodeTap?.call(node);
+      return;
+    }
+    _firstTapPosition = position;
     _singleTapTimer = Timer(kDoubleTapTimeout, _dispatchPendingTap);
   }
 
   void _dispatchPendingTap() {
     if (_singleTapTimer == null) return;
-    final additive = _firstTapAdditive;
     _cancelPendingTap();
-    _dispatchTap(additive);
+    onNodeTap?.call(node);
   }
 
   void _cancelPendingTap() {
     _singleTapTimer?.cancel();
     _singleTapTimer = null;
     _firstTapPosition = null;
-    _firstTapAdditive = false;
-  }
-
-  void _dispatchTap(bool additive) {
-    if (additive) {
-      controller.toggle(node.id);
-    } else {
-      controller.select(<String>[node.id]);
-    }
-    onNodeTap?.call(node);
   }
 
   @override
@@ -342,54 +332,45 @@ class _NodeContainerState<T, E> extends State<NodeContainer<T, E>> {
   }
 
   void _handleDragStart(DragStartDetails details) {
-    final down = _pointerDownPosition;
-    final first = _firstTapPosition;
-    if (details.kind == PointerDeviceKind.mouse &&
-        onNodeDoubleTap != null &&
-        _singleTapTimer != null &&
-        down != null &&
-        first != null &&
-        (down - first).distance <= kDoubleTapSlop &&
-        (details.globalPosition - down).distance <= kDoubleTapTouchSlop) {
-      _mousePanMayBeDoubleTap = true;
-      _singleTapTimer!.cancel();
+    // Flutter's mouse pan wins the arena at 2px, ahead of our click
+    // threshold. Keep ownership so the InteractiveViewer cannot pan.
+    if (details.kind == PointerDeviceKind.mouse) {
+      _pendingMouseDrag = details;
       return;
     }
-    _dispatchPendingTap();
     _beginDrag();
   }
 
   void _beginDrag() {
+    _dispatchPendingTap();
     if (node.locked) return;
     controller.beginNodeDrag(node.id);
     _dragSession = controller.draggingNodeIds.value;
   }
 
   void _handleDragUpdate(DragUpdateDetails details) {
-    if (_mousePanMayBeDoubleTap) {
-      final down = _pointerDownPosition;
-      if (down != null &&
-          (details.globalPosition - down).distance <= kDoubleTapTouchSlop) {
+    var delta = details.delta;
+    final down = _pendingMouseDrag;
+    if (down != null) {
+      if ((details.globalPosition - down.globalPosition).distance <=
+          _mouseDragSlop) {
         return;
       }
-      _mousePanMayBeDoubleTap = false;
-      _dispatchPendingTap();
+      _pendingMouseDrag = null;
       _beginDrag();
+      // Include the travel before crossing slop, in graph coordinates.
+      delta = details.localPosition - down.localPosition;
     }
     if (!_ownsDrag || node.locked) return;
-    // `details.delta` is already in graph coordinates because this recognizer
-    // lives inside the InteractiveViewer's transformed subtree.
-    controller.moveNodeBy(node.id, GraphOffset(details.delta));
+    controller.moveNodeBy(node.id, GraphOffset(delta));
   }
 
   // No locked guard here: locking a node mid-drag must not skip the commit,
   // or the drag session (and the interaction mode) would be stranded.
   void _handleDragEnd(DragEndDetails details) {
-    if (_mousePanMayBeDoubleTap) {
-      _mousePanMayBeDoubleTap = false;
-      _cancelPendingTap();
-      controller.select(<String>[node.id]);
-      onNodeDoubleTap?.call(node);
+    if (_pendingMouseDrag != null) {
+      _pendingMouseDrag = null;
+      _handleTap(details.globalPosition);
       return;
     }
     if (_ownsDrag) controller.endNodeDrag();
@@ -397,8 +378,7 @@ class _NodeContainerState<T, E> extends State<NodeContainer<T, E>> {
   }
 
   void _handleDragCancel() {
-    if (_mousePanMayBeDoubleTap) _dispatchPendingTap();
-    _mousePanMayBeDoubleTap = false;
+    _pendingMouseDrag = null;
     if (_ownsDrag) controller.cancelNodeDrag();
     _dragSession = null;
   }
