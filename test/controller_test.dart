@@ -234,6 +234,68 @@ void main() {
   });
 
   group('selection', () {
+    group('after selecting an edge', () {
+      late FlowController<String, String> c;
+
+      setUp(() {
+        c = FlowController<String, String>();
+        addTearDown(c.dispose);
+        c.addNode(node('a', 0, 0));
+        c.addNode(node('b', 300, 0));
+        c.addNode(node('other', 0, 200));
+        c.addEdge(edge('e', 'a', 'b'));
+        c.selectEdge('e');
+        expect(c.getEdge('e')!.selected.value, isTrue);
+      });
+
+      for (final drag in [false, true]) {
+        final action = drag ? 'dragging' : 'selecting';
+        test('$action an unrelated node leaves only that node to delete', () {
+          if (drag) {
+            c.beginNodeDrag('other');
+            c.endNodeDrag();
+          } else {
+            c.select(['other']);
+          }
+
+          expect(c.selection.value, {'other'});
+          expect(c.getEdge('e')!.selected.value, isFalse);
+
+          c.deleteSelection();
+          expect(c.getNode('other'), isNull);
+          expect(c.getEdge('e'), isNotNull);
+        });
+      }
+
+      test('selectAll clears edge selection', () {
+        c.selectAll();
+        expect(c.getEdge('e')!.selected.value, isFalse);
+      });
+
+      test('marquee selection clears edge selection', () {
+        c.beginMarquee(GraphPosition.fromXY(0, 200));
+        c.updateMarquee(GraphPosition.fromXY(100, 250));
+        c.endMarquee();
+        expect(c.selection.value, {'other'});
+        expect(c.getEdge('e')!.selected.value, isFalse);
+      });
+
+      test('additive selection and toggle preserve the selected edge', () {
+        c.select(['a'], additive: true);
+        c.toggle('other');
+        expect(c.selection.value, {'a', 'other'});
+        expect(c.getEdge('e')!.selected.value, isTrue);
+      });
+
+      test('dragging a group clears the edge and keeps both nodes', () {
+        c.select(['a', 'other'], additive: true);
+        c.beginNodeDrag('other');
+        expect(c.draggingNodeIds.value, {'a', 'other'});
+        expect(c.getEdge('e')!.selected.value, isFalse);
+        c.endNodeDrag();
+      });
+    });
+
     test('select replaces; additive unions', () {
       final c = FlowController<String, String>();
       addTearDown(c.dispose);
