@@ -80,6 +80,27 @@ void main() {
     },
   );
 
+  test('non-finite endpoints and pick distances cannot select a curve', () {
+    final c = _wire();
+    ResolvedEdge? resolve() => resolveEdgeGeometry(
+      c,
+      c.edges.single,
+      c.viewport.value,
+      FlowEdgeStyle.bezier,
+    );
+
+    final position = c.getNode('b')!.position;
+    final original = position.value;
+    position.value = const GraphPosition(Offset(double.nan, 100));
+    expect(resolve(), isNull);
+
+    position.value = original;
+    final curve = resolve()!;
+    const mid = Offset(100, 50);
+    expect(curve.hitTestRects(double.nan).single.contains(mid), isFalse);
+    expect(curve.hitTestRects(9).single.contains(mid), isTrue);
+  });
+
   test('same-side overshoot picks the returning curve up to the radius', () {
     final c = _wire(targetSide: PortSide.right);
     c.getNode('b')!.position.value = const GraphPosition(Offset(400, 0));

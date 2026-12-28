@@ -21,27 +21,21 @@ abstract final class EdgePathMath {
   static bool isHorizontal(PortSide side) =>
       side == PortSide.left || side == PortSide.right;
 
-  /// Gets the extended point from a port in its facing direction.
-  ///
-  /// This ensures connections always start by moving OUTWARD from the port.
+  /// Moves [point] along the outward normal of the port by [offset].
   static Offset getExtendedPoint(
     Offset point,
     PortSide position,
     double offset,
   ) {
-    return switch (position) {
-      PortSide.right => Offset(point.dx + offset, point.dy),
-      PortSide.left => Offset(point.dx - offset, point.dy),
-      PortSide.top => Offset(point.dx, point.dy - offset),
-      PortSide.bottom => Offset(point.dx, point.dy + offset),
-    };
+    final negative = position == PortSide.left || position == PortSide.top;
+    final shift = negative ? -offset : offset;
+    return isHorizontal(position)
+        ? Offset(point.dx + shift, point.dy)
+        : Offset(point.dx, point.dy + shift);
   }
 
-  // ===========================================================================
-  // Bezier
-  // ===========================================================================
-
-  /// Creates a single cubic bezier segment for a forward connection.
+  /// Each handle uses the span along its own port axis. The two handles
+  /// can have different minimum lengths, even on parallel ports.
   static CubicSegment createBezierSegment({
     required Offset start,
     required Offset end,
@@ -52,71 +46,23 @@ abstract final class EdgePathMath {
     double? sourceExtension,
     double? targetExtension,
   }) {
-    final effectiveSourceExtension = sourceExtension ?? portExtension;
-    final effectiveTargetExtension = targetExtension ?? portExtension;
+    final span = end - start;
 
-    final cp1 = _calculateBezierControlPoint(
-      anchor: start,
-      target: end,
-      position: sourcePosition,
-      curvature: curvature,
-      portExtension: effectiveSourceExtension,
-    );
-
-    final cp2 = _calculateBezierControlPoint(
-      anchor: end,
-      target: start,
-      position: targetPosition,
-      curvature: curvature,
-      portExtension: effectiveTargetExtension,
-    );
+    Offset handle(Offset port, PortSide side, double? minimum) {
+      final axisSpan = isHorizontal(side) ? span.dx : span.dy;
+      final reach = math.max(
+        minimum ?? portExtension,
+        axisSpan.abs() * curvature,
+      );
+      return getExtendedPoint(port, side, reach);
+    }
 
     return CubicSegment(
-      controlPoint1: cp1,
-      controlPoint2: cp2,
       end: end,
       curvature: curvature,
+      controlPoint1: handle(start, sourcePosition, sourceExtension),
+      controlPoint2: handle(end, targetPosition, targetExtension),
     );
-  }
-
-  /// Matches React Flow's bezier calculation:
-  /// `offset = max(portExtension, |distance| * curvature)`.
-  static Offset _calculateBezierControlPoint({
-    required Offset anchor,
-    required Offset target,
-    required PortSide position,
-    required double curvature,
-    required double portExtension,
-  }) {
-    switch (position) {
-      case PortSide.right:
-        final offset = math.max(
-          portExtension,
-          (target.dx - anchor.dx).abs() * curvature,
-        );
-        return Offset(anchor.dx + offset, anchor.dy);
-
-      case PortSide.left:
-        final offset = math.max(
-          portExtension,
-          (target.dx - anchor.dx).abs() * curvature,
-        );
-        return Offset(anchor.dx - offset, anchor.dy);
-
-      case PortSide.bottom:
-        final offset = math.max(
-          portExtension,
-          (target.dy - anchor.dy).abs() * curvature,
-        );
-        return Offset(anchor.dx, anchor.dy + offset);
-
-      case PortSide.top:
-        final offset = math.max(
-          portExtension,
-          (target.dy - anchor.dy).abs() * curvature,
-        );
-        return Offset(anchor.dx, anchor.dy - offset);
-    }
   }
 
   /// Builds the segments for a forward bezier connection (single cubic).

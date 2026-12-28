@@ -3,9 +3,6 @@ import 'dart:ui';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:node_flow/node_flow.dart';
 
-// Verifies the ported edge-path math: React-Flow bezier control points, the
-// rounded-orthogonal smoothstep shape, and segment hit-rect coverage.
-
 bool _covers(List<Rect> rects, Offset p) => rects.any((r) => r.contains(p));
 
 void main() {
@@ -40,6 +37,21 @@ void main() {
       final segment = geo.segments.single as CubicSegment;
       expect(segment.controlPoint1, const Offset(20, 0));
       expect(segment.controlPoint2, const Offset(-10, 0));
+    });
+
+    test('mixed axes use independent handle lengths and signed directions', () {
+      final curve = EdgePathMath.createBezierSegment(
+        start: const Offset(40, 80),
+        end: const Offset(-60, 72),
+        sourcePosition: PortSide.left,
+        targetPosition: PortSide.top,
+        curvature: 0.25,
+        portExtension: 30,
+        sourceExtension: 0,
+        targetExtension: 12,
+      );
+      expect(curve.controlPoint1, const Offset(15, 80));
+      expect(curve.controlPoint2, const Offset(-60, 60));
     });
 
     test('vertical ports offset along the Y axis', () {

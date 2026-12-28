@@ -353,6 +353,8 @@ bool _nearCubic(
 ]) {
   final error = math.max(_distance(b, a, d), _distance(c, a, d));
   final distance = _distance(p, a, d);
+  // NaN would bypass both distance comparisons and branch at every level.
+  if (!error.isFinite || !distance.isFinite || !radius.isFinite) return false;
   if (distance > radius + error) return false;
   if (distance + error <= radius) return true;
   // At the canvas radius of 9 px this leaves less than 0.001 px of
@@ -387,6 +389,7 @@ ResolvedEdge? resolveEdgeGeometry<T, E>(
     edge.targetPortId,
   );
   if (src == null || tgt == null) return null;
+  if (!src.$1.isFinite || !tgt.$1.isFinite) return null;
   final key = (
     span: tgt.$1.offset - src.$1.offset,
     from: src.$2,
