@@ -129,7 +129,6 @@ class _EditorScreenState extends State<EditorScreen> {
           targetNodeId: request.targetNodeId,
           targetPortId: request.targetPortId,
         ));
-        return true;
       },
     );
   }
@@ -162,7 +161,7 @@ NodeFlow<String, void>(
     // Recheck application rules before writing if state can change here.
     if (controller.edges.any((edge) =>
         edge.targetNodeId == request.targetNodeId &&
-        edge.targetPortId == request.targetPortId)) return false;
+        edge.targetPortId == request.targetPortId)) return;
     controller.addEdge(FlowEdge<void>(
       id: '${request.sourceNodeId}:${request.sourcePortId}-'
           '${request.targetNodeId}:${request.targetPortId}',
@@ -171,16 +170,15 @@ NodeFlow<String, void>(
       targetNodeId: request.targetNodeId,
       targetPortId: request.targetPortId,
     ));
-    return true;
   },
 );
 ```
 
 This single-input rule is just an example. Your application decides type,
 cardinality, and cycle policy. The predicate should be synchronous and must not
-mutate the graph. Direct `controller.addEdge` calls are unaffected. The
-`onConnect` boolean return is retained for 0.2.x compatibility and does not
-control whether the canvas adds an edge; your callback owns that operation.
+mutate the graph. Direct `controller.addEdge` calls are unaffected.
+`onConnect` returns `void`. Call `controller.addEdge` in the handler to accept
+the request, or return early without adding an edge.
 
 ## Node data and navigation
 

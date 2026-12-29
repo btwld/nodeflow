@@ -1,5 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:node_flow/node_flow.dart';
+import 'package:node_flow/src/controller/alignment_snap.dart'
+    show resolveAlignmentSnap;
 
 void main() {
   group('resolveAlignmentSnap', () {

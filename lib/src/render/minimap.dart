@@ -170,9 +170,9 @@ class MinimapPainter<T, E> extends CustomPainter {
 /// A bottom-right overlay that mirrors the whole graph at a glance and pans the
 /// camera on click/drag.
 ///
-/// The panel is a glass card ([FlowTheme.minimapBackground] +
-/// [FlowTheme.minimapBorder]); inside, node rectangles (accent when selected)
-/// and the viewport indicator are painted through a [MinimapProjection].
+/// The panel uses [FlowTheme.minimapBackground] and [FlowTheme.minimapBorder].
+/// It shows the viewport and node bounds at the same scale and highlights
+/// selected nodes.
 /// Rebuilds on graph structure, viewport, selection, and node geometry changes;
 /// it never animates.
 class Minimap<T, E> extends StatefulWidget {

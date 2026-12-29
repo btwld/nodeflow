@@ -15,7 +15,7 @@ import 'interaction_state.dart';
 /// The state and behavior hub for a [NodeFlow] canvas.
 ///
 /// Holds the node/edge graph, the camera ([viewport]), selection, and
-/// interaction mode. Widgets subscribe to the fine-grained [ValueNotifier]s
+/// interaction mode. Widgets subscribe to the fine-grained [ValueListenable]s
 /// (per-node position/selection, [viewport], [structureVersion], [selection],
 /// [marqueeRect], [mode]) so that only the smallest affected subtree rebuilds.
 ///
@@ -29,7 +29,7 @@ class FlowController<T, E> extends ChangeNotifier {
     this.snapGrid = 20.0,
     this.snapGuideThreshold = 8.0,
     FlowViewport initialViewport = const FlowViewport(),
-  }) : viewport = ValueNotifier(
+  }) : _viewport = _ControllerNotifier(
          _normalizeViewport(initialViewport, minZoom, maxZoom),
        );
 
@@ -82,47 +82,54 @@ class FlowController<T, E> extends ChangeNotifier {
   final Map<String, FlowEdge<E>> _edges = <String, FlowEdge<E>>{};
 
   /// The camera: screen-pixel pan (x, y) plus a zoom factor.
-  final ValueNotifier<FlowViewport> viewport;
+  ValueListenable<FlowViewport> get viewport => _viewport.view;
+  final _ControllerNotifier<FlowViewport> _viewport;
 
   /// Bumped whenever the node/edge set changes; drives the render node layer.
-  final ValueNotifier<int> structureVersion = ValueNotifier<int>(0);
+  ValueListenable<int> get structureVersion => _structureVersion.view;
+  final _structureVersion = _ControllerNotifier<int>(0);
 
   /// The current pointer-interaction mode.
-  final ValueNotifier<FlowInteractionMode> mode =
-      ValueNotifier<FlowInteractionMode>(FlowInteractionMode.idle);
-
-  /// The set of currently selected node ids (unmodifiable).
-  final ValueNotifier<Set<String>> selection = ValueNotifier<Set<String>>(
-    const <String>{},
+  ValueListenable<FlowInteractionMode> get mode => _mode.view;
+  final _mode = _ControllerNotifier<FlowInteractionMode>(
+    FlowInteractionMode.idle,
   );
 
+  /// The set of currently selected node ids (unmodifiable).
+  ValueListenable<Set<String>> get selection => _selection.view;
+  final _selection = _ControllerNotifier<Set<String>>(const <String>{});
+
   /// The active marquee rectangle in graph coordinates, or `null`.
-  final ValueNotifier<GraphRect?> marqueeRect = ValueNotifier<GraphRect?>(null);
+  ValueListenable<GraphRect?> get marqueeRect => _marqueeRect.view;
+  final _marqueeRect = _ControllerNotifier<GraphRect?>(null);
 
   /// The ids of the nodes currently being dragged. Edges incident to these are
   /// painted on the "active" edge layer so a drag repaints only those edges.
-  final ValueNotifier<Set<String>> draggingNodeIds = ValueNotifier<Set<String>>(
-    const <String>{},
-  );
+  ValueListenable<Set<String>> get draggingNodeIds => _draggingNodeIds.view;
+  final _draggingNodeIds = _ControllerNotifier<Set<String>>(const <String>{});
 
   /// Bumped whenever an edge's selection flag changes; drives the edge layers'
   /// repaint without touching [structureVersion] (which rebuilds nodes).
-  final ValueNotifier<int> edgeSelectionVersion = ValueNotifier<int>(0);
+  ValueListenable<int> get edgeSelectionVersion => _edgeSelectionVersion.view;
+  final _edgeSelectionVersion = _ControllerNotifier<int>(0);
 
   /// Bumped whenever an edge's [FlowEdge.accent] changes; drives the edge
   /// layers' repaint. Separate from [edgeSelectionVersion] so an app painting
   /// accents does not look like the user selecting edges.
-  final ValueNotifier<int> edgeAccentVersion = ValueNotifier<int>(0);
+  ValueListenable<int> get edgeAccentVersion => _edgeAccentVersion.view;
+  final _edgeAccentVersion = _ControllerNotifier<int>(0);
 
   /// The in-flight drag-to-connect gesture, or `null`. The preview painter
   /// subscribes to this.
-  final ValueNotifier<PendingConnection?> pendingConnection =
-      ValueNotifier<PendingConnection?>(null);
+  ValueListenable<PendingConnection?> get pendingConnection =>
+      _pendingConnection.view;
+  final _pendingConnection = _ControllerNotifier<PendingConnection?>(null);
 
   /// The alignment guides active for the in-flight node drag (empty when not
   /// dragging or nothing aligns). The guides painter subscribes to this.
-  final ValueNotifier<List<FlowAlignmentGuide>> activeGuides =
-      ValueNotifier<List<FlowAlignmentGuide>>(const []);
+  ValueListenable<List<FlowAlignmentGuide>> get activeGuides =>
+      _activeGuides.view;
+  final _activeGuides = _ControllerNotifier<List<FlowAlignmentGuide>>(const []);
 
   /// Whether node drags detect alignment against other nodes (soft snap +
   /// painted guides). Off by default at the controller level so headless
@@ -172,7 +179,7 @@ class FlowController<T, E> extends ChangeNotifier {
     if (_nodes.containsKey(node.id)) return;
     _nodes[node.id] = node;
     if (node.selected.value) {
-      _applySelection(<String>{...selection.value, node.id});
+      _applySelection(<String>{..._selection.value, node.id});
     }
     _bumpStructure();
   }
@@ -243,9 +250,9 @@ class FlowController<T, E> extends ChangeNotifier {
 
     _activeMove.remove(id);
     if (_dragStartPositions.containsKey(id)) cancelNodeDrag();
-    if (selection.value.contains(id)) {
-      final next = <String>{...selection.value}..remove(id);
-      selection.value = Set<String>.unmodifiable(next);
+    if (_selection.value.contains(id)) {
+      final next = <String>{..._selection.value}..remove(id);
+      _selection.value = Set<String>.unmodifiable(next);
     }
     node.dispose();
     _bumpStructure();
@@ -294,7 +301,7 @@ class FlowController<T, E> extends ChangeNotifier {
     final node = _nodes[id];
     if (node == null) return;
 
-    final ids = selection.value.contains(id) ? selection.value : <String>{id};
+    final ids = _selection.value.contains(id) ? _selection.value : <String>{id};
     final moving = <FlowNode<T>>[
       for (final nid in ids)
         if (_nodes[nid] case final FlowNode<T> n when !n.locked) n,
@@ -321,8 +328,8 @@ class FlowController<T, E> extends ChangeNotifier {
         threshold: _effectiveSnapThreshold,
       );
       applied = result.delta;
-      if (!_sameGuides(activeGuides.value, result.guides)) {
-        activeGuides.value = result.guides;
+      if (!_sameGuides(_activeGuides.value, result.guides)) {
+        _activeGuides.value = List.unmodifiable(result.guides);
       }
     } else {
       _clearGuides();
@@ -380,8 +387,8 @@ class FlowController<T, E> extends ChangeNotifier {
         threshold: _effectiveSnapThreshold,
       );
       adjust = result.delta;
-      if (!_sameGuides(activeGuides.value, result.guides)) {
-        activeGuides.value = result.guides;
+      if (!_sameGuides(_activeGuides.value, result.guides)) {
+        _activeGuides.value = List.unmodifiable(result.guides);
       }
     } else {
       // Snapping skipped (disabled mid-drag or large selection): drop any
@@ -400,10 +407,10 @@ class FlowController<T, E> extends ChangeNotifier {
   // graph units, so convert at the current zoom. The zoom floor guards the
   // division against a zero/negative zoom smuggled in via [setViewport].
   double get _effectiveSnapThreshold =>
-      snapGuideThreshold / math.max(viewport.value.zoom, minZoom);
+      snapGuideThreshold / math.max(_viewport.value.zoom, minZoom);
 
   void _clearGuides() {
-    if (activeGuides.value.isNotEmpty) activeGuides.value = const [];
+    if (_activeGuides.value.isNotEmpty) _activeGuides.value = const [];
   }
 
   /// Snaps every node moved since the last commit to [snapGrid] and fires
@@ -414,8 +421,8 @@ class FlowController<T, E> extends ChangeNotifier {
   /// positions, so a mid-drag commit sticks instead of being undone by the
   /// next pointer event.
   void commitMove() {
-    final aligned = activeGuides.value.isNotEmpty;
-    if (aligned) activeGuides.value = const [];
+    final aligned = _activeGuides.value.isNotEmpty;
+    if (aligned) _activeGuides.value = const [];
     if (_activeMove.isEmpty) return;
     final committed = <String, GraphPosition>{};
     for (final id in _activeMove) {
@@ -465,12 +472,12 @@ class FlowController<T, E> extends ChangeNotifier {
     final node = _nodes[id];
     if (node == null || node.locked) return;
     clearEdgeSelection();
-    if (!selection.value.contains(id)) {
+    if (!_selection.value.contains(id)) {
       _applySelection(<String>{id});
     }
     _bringToFront(id);
     final moving = <String>{
-      for (final nid in selection.value)
+      for (final nid in _selection.value)
         if (_nodes[nid]?.locked == false) nid,
     };
     _dragAnchors.clear();
@@ -482,8 +489,8 @@ class FlowController<T, E> extends ChangeNotifier {
             MapEntry(nid, n.position.value),
       ]);
     _dragRawOffset = GraphOffset.zero;
-    draggingNodeIds.value = Set<String>.unmodifiable(moving);
-    mode.value = FlowInteractionMode.draggingNode;
+    _draggingNodeIds.value = Set<String>.unmodifiable(moving);
+    _mode.value = FlowInteractionMode.draggingNode;
   }
 
   /// Commits the in-flight drag and returns to [FlowInteractionMode.idle].
@@ -516,11 +523,11 @@ class FlowController<T, E> extends ChangeNotifier {
     _dragAnchors.clear();
     _dragRawOffset = GraphOffset.zero;
     _clearGuides();
-    if (draggingNodeIds.value.isNotEmpty) {
-      draggingNodeIds.value = const <String>{};
+    if (_draggingNodeIds.value.isNotEmpty) {
+      _draggingNodeIds.value = const <String>{};
     }
-    if (mode.value == FlowInteractionMode.draggingNode) {
-      mode.value = FlowInteractionMode.idle;
+    if (_mode.value == FlowInteractionMode.draggingNode) {
+      _mode.value = FlowInteractionMode.idle;
     }
   }
 
@@ -626,7 +633,7 @@ class FlowController<T, E> extends ChangeNotifier {
   }
 
   void _bumpEdgeSelection() {
-    edgeSelectionVersion.value = edgeSelectionVersion.value + 1;
+    _edgeSelectionVersion.value++;
   }
 
   /// Sets the accent color of the edge with [id], or clears it with `null`.
@@ -655,7 +662,7 @@ class FlowController<T, E> extends ChangeNotifier {
   }
 
   void _bumpEdgeAccent() {
-    edgeAccentVersion.value = edgeAccentVersion.value + 1;
+    _edgeAccentVersion.value++;
   }
 
   // ---------------------------------------------------------------------------
@@ -666,12 +673,12 @@ class FlowController<T, E> extends ChangeNotifier {
   /// currently at [point] (graph coordinates). Enters
   /// [FlowInteractionMode.draggingConnection].
   void beginConnection(String nodeId, FlowPort port, GraphPosition point) {
-    pendingConnection.value = PendingConnection(
+    _pendingConnection.value = PendingConnection(
       sourceNodeId: nodeId,
       sourcePort: port,
       point: point,
     );
-    mode.value = FlowInteractionMode.draggingConnection;
+    _mode.value = FlowInteractionMode.draggingConnection;
   }
 
   /// Updates the in-flight connection's pointer [point] and, optionally, the
@@ -682,9 +689,9 @@ class FlowController<T, E> extends ChangeNotifier {
     String? targetNodeId,
     FlowPort? targetPort,
   }) {
-    final current = pendingConnection.value;
+    final current = _pendingConnection.value;
     if (current == null) return;
-    pendingConnection.value = current.copyWith(
+    _pendingConnection.value = current.copyWith(
       point: point,
       targetNodeId: targetNodeId,
       targetPort: targetPort,
@@ -695,9 +702,9 @@ class FlowController<T, E> extends ChangeNotifier {
   /// Ends the in-flight connection gesture and returns to
   /// [FlowInteractionMode.idle]. The caller decides whether an edge is created.
   void endConnection() {
-    if (pendingConnection.value != null) pendingConnection.value = null;
-    if (mode.value == FlowInteractionMode.draggingConnection) {
-      mode.value = FlowInteractionMode.idle;
+    if (_pendingConnection.value != null) _pendingConnection.value = null;
+    if (_mode.value == FlowInteractionMode.draggingConnection) {
+      _mode.value = FlowInteractionMode.idle;
     }
   }
 
@@ -715,7 +722,7 @@ class FlowController<T, E> extends ChangeNotifier {
     };
     if (!additive && incoming.isNotEmpty) clearEdgeSelection();
     final next = additive
-        ? <String>{...selection.value, ...incoming}
+        ? <String>{..._selection.value, ...incoming}
         : incoming;
     _applySelection(next);
   }
@@ -726,7 +733,7 @@ class FlowController<T, E> extends ChangeNotifier {
   /// Toggles [id] in the selection.
   void toggle(String id) {
     if (!_nodes.containsKey(id)) return;
-    final next = <String>{...selection.value};
+    final next = <String>{..._selection.value};
     if (!next.remove(id)) next.add(id);
     _applySelection(next);
   }
@@ -735,14 +742,14 @@ class FlowController<T, E> extends ChangeNotifier {
   void selectAll() => select(_nodes.keys);
 
   /// Returns whether [id] is currently selected.
-  bool isSelected(String id) => selection.value.contains(id);
+  bool isSelected(String id) => _selection.value.contains(id);
 
   /// Removes the selected nodes and the selected edges. Deleting a node also
   /// removes its incident edges. Fires [onDeleted] with the removed node ids
   /// (only when at least one node was removed) and [onEdgesDeleted] with every
   /// removed edge id (selected edges plus edges dropped with a deleted node).
   void deleteSelection() {
-    final nodeIds = selection.value.toSet();
+    final nodeIds = _selection.value.toSet();
     final selectedEdgeIds = <String>{
       for (final e in _edges.values)
         if (e.selected.value) e.id,
@@ -768,14 +775,14 @@ class FlowController<T, E> extends ChangeNotifier {
   }
 
   void _applySelection(Set<String> next) {
-    final previous = selection.value;
+    final previous = _selection.value;
     for (final id in previous) {
       if (!next.contains(id)) _nodes[id]?.selected.value = false;
     }
     for (final id in next) {
       _nodes[id]?.selected.value = true;
     }
-    selection.value = Set<String>.unmodifiable(next);
+    _selection.value = Set<String>.unmodifiable(next);
   }
 
   // ---------------------------------------------------------------------------
@@ -786,8 +793,8 @@ class FlowController<T, E> extends ChangeNotifier {
   void beginMarquee(GraphPosition start) {
     clearEdgeSelection();
     _marqueeAnchor = start;
-    mode.value = FlowInteractionMode.marquee;
-    marqueeRect.value = GraphRect.fromLTWH(start.dx, start.dy, 0, 0);
+    _mode.value = FlowInteractionMode.marquee;
+    _marqueeRect.value = GraphRect.fromLTWH(start.dx, start.dy, 0, 0);
   }
 
   /// Extends the marquee to [current] and replaces the selection with every
@@ -796,7 +803,7 @@ class FlowController<T, E> extends ChangeNotifier {
     final anchor = _marqueeAnchor;
     if (anchor == null) return;
     final rect = GraphRect.fromPoints(anchor, current);
-    marqueeRect.value = rect;
+    _marqueeRect.value = rect;
     final hit = <String>{
       for (final node in _nodes.values)
         if (node.bounds.overlaps(rect)) node.id,
@@ -807,8 +814,8 @@ class FlowController<T, E> extends ChangeNotifier {
   /// Ends the marquee, keeping the resulting selection.
   void endMarquee() {
     _marqueeAnchor = null;
-    marqueeRect.value = null;
-    mode.value = FlowInteractionMode.idle;
+    _marqueeRect.value = null;
+    _mode.value = FlowInteractionMode.idle;
   }
 
   // ---------------------------------------------------------------------------
@@ -818,14 +825,14 @@ class FlowController<T, E> extends ChangeNotifier {
   /// Sets the camera directly. Pan/zoom sync from the canvas flows through here.
   void setViewport(FlowViewport next) {
     final normalized = _normalizeViewport(next, minZoom, maxZoom);
-    if (normalized != viewport.value) viewport.value = normalized;
+    if (normalized != _viewport.value) _viewport.value = normalized;
   }
 
   /// Sets the absolute zoom, clamped to `[minZoom, maxZoom]`, keeping
   /// [focalPoint] (default: the screen center) fixed on screen.
   void zoomTo(double zoom, {ScreenPosition? focalPoint, Size? screenSize}) {
     final clamped = zoom.clamp(minZoom, maxZoom);
-    final vp = viewport.value;
+    final vp = _viewport.value;
     final size = screenSize ?? lastKnownScreenSize;
     final focal =
         focalPoint ??
@@ -844,11 +851,11 @@ class FlowController<T, E> extends ChangeNotifier {
 
   /// Zooms in by a factor of 1.2 about the screen center.
   void zoomIn({Size? screenSize}) =>
-      zoomTo(viewport.value.zoom * 1.2, screenSize: screenSize);
+      zoomTo(_viewport.value.zoom * 1.2, screenSize: screenSize);
 
   /// Zooms out by a factor of 1.2 about the screen center.
   void zoomOut({Size? screenSize}) =>
-      zoomTo(viewport.value.zoom / 1.2, screenSize: screenSize);
+      zoomTo(_viewport.value.zoom / 1.2, screenSize: screenSize);
 
   /// Fits all node bounds into view.
   ///
@@ -894,7 +901,7 @@ class FlowController<T, E> extends ChangeNotifier {
     final node = _nodes[id];
     if (node == null || size == null || size.isEmpty) return;
     final center = node.bounds.center;
-    final zoom = viewport.value.zoom;
+    final zoom = _viewport.value.zoom;
     setViewport(
       FlowViewport(
         x: size.width / 2 - center.dx * zoom,
@@ -906,11 +913,11 @@ class FlowController<T, E> extends ChangeNotifier {
 
   /// Converts a screen point to graph coordinates using the current camera.
   GraphPosition screenToGraph(ScreenPosition screenPoint) =>
-      viewport.value.toGraph(screenPoint);
+      _viewport.value.toGraph(screenPoint);
 
   /// Converts a graph point to screen coordinates using the current camera.
   ScreenPosition graphToScreen(GraphPosition graphPoint) =>
-      viewport.value.toScreen(graphPoint);
+      _viewport.value.toScreen(graphPoint);
 
   /// The union of every node's bounds, or `null` when there are no nodes.
   GraphRect? get nodesBounds {
@@ -935,7 +942,7 @@ class FlowController<T, E> extends ChangeNotifier {
   // ---------------------------------------------------------------------------
 
   void _bumpStructure() {
-    structureVersion.value = structureVersion.value + 1;
+    _structureVersion.value++;
     notifyListeners();
   }
 
@@ -952,16 +959,40 @@ class FlowController<T, E> extends ChangeNotifier {
     }
     _nodes.clear();
     _edges.clear();
-    viewport.dispose();
-    structureVersion.dispose();
-    mode.dispose();
-    selection.dispose();
-    marqueeRect.dispose();
-    draggingNodeIds.dispose();
-    edgeSelectionVersion.dispose();
-    edgeAccentVersion.dispose();
-    pendingConnection.dispose();
-    activeGuides.dispose();
+    _viewport.dispose();
+    _structureVersion.dispose();
+    _mode.dispose();
+    _selection.dispose();
+    _marqueeRect.dispose();
+    _draggingNodeIds.dispose();
+    _edgeSelectionVersion.dispose();
+    _edgeAccentVersion.dispose();
+    _pendingConnection.dispose();
+    _activeGuides.dispose();
     super.dispose();
   }
+}
+
+// Cache one view per notifier so listeners can subscribe across rebuilds
+// without exposing the writable notifier through a downcast.
+final class _ControllerNotifier<T> extends ValueNotifier<T> {
+  _ControllerNotifier(super.value);
+
+  late final ValueListenable<T> view = _ReadOnlyValue<T>(this);
+}
+
+final class _ReadOnlyValue<T> implements ValueListenable<T> {
+  const _ReadOnlyValue(this._source);
+
+  final ValueListenable<T> _source;
+
+  @override
+  T get value => _source.value;
+
+  @override
+  void addListener(VoidCallback listener) => _source.addListener(listener);
+
+  @override
+  void removeListener(VoidCallback listener) =>
+      _source.removeListener(listener);
 }

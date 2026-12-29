@@ -92,10 +92,9 @@ class NodeFlow<T, E> extends StatefulWidget {
   /// with a normalized [FlowConnectionRequest]. The canvas never mutates the
   /// graph; add an edge through the controller to accept the request.
   ///
-  /// The boolean return is retained for 0.2.x compatibility and is not
-  /// currently consumed by the canvas. Identical connections are deduped and
-  /// never reach this callback.
-  final bool Function(FlowConnectionRequest request)? onConnect;
+  /// Duplicate connections never reach this callback. Use [isValidConnection]
+  /// to reject candidates during hover and drop.
+  final void Function(FlowConnectionRequest request)? onConnect;
 
   /// Whether a proposed connection is eligible during dragging and dropping.
   ///

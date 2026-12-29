@@ -3,6 +3,8 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:node_flow/src/render/edges_painter.dart';
 import 'package:node_flow/node_flow.dart';
+import 'package:node_flow/src/render/minimap.dart'
+    show MinimapPainter, MinimapProjection;
 
 import 'support/host.dart';
 
