@@ -63,6 +63,31 @@ Future<Offset> pumpConnect(
 }
 
 void main() {
+  testWidgets('nodes and ports expose no scroll actions and nodes retain tap', (
+    tester,
+  ) async {
+    final c = FlowController<String, String>();
+    addTearDown(c.dispose);
+    await pumpConnect(tester, c, (_) => true);
+
+    // Search the entire canvas so unlabeled port actions are caught too.
+    expect(
+      find.semantics.byAnyAction(const [
+        SemanticsAction.scrollLeft,
+        SemanticsAction.scrollRight,
+        SemanticsAction.scrollUp,
+        SemanticsAction.scrollDown,
+      ]),
+      findsNothing,
+    );
+
+    final taps = find.semantics.byAction(SemanticsAction.tap);
+    expect(taps, findsExactly(2));
+    tester.semantics.tap(taps.first);
+    await tester.pump();
+    expect(c.selection.value, hasLength(1));
+  });
+
   testWidgets('drag output -> input invokes onConnect with a normalized '
       'request and the app adds the edge', (tester) async {
     final c = FlowController<String, String>();
@@ -409,6 +434,32 @@ void main() {
     await drop.up();
     await tester.pump();
     expect(tester.takeException(), isA<StateError>());
+    expect(c.pendingConnection.value, isNull);
+    expect(c.mode.value, FlowInteractionMode.idle);
+  });
+
+  testWidgets('pointer cancellation over a valid port never drops the wire', (
+    tester,
+  ) async {
+    final c = FlowController<String, String>();
+    addTearDown(c.dispose);
+    var drops = 0;
+    final origin = await pumpConnect(tester, c, (_) {
+      drops++;
+      return true;
+    });
+    final mouse = await tester.startGesture(
+      origin + const Offset(220, 130),
+      kind: PointerDeviceKind.mouse,
+    );
+    await mouse.moveBy(const Offset(40, 0));
+    await mouse.moveTo(origin + const Offset(400, 130));
+    await tester.pump();
+    expect(c.pendingConnection.value?.hasTarget, isTrue);
+
+    await mouse.cancel();
+    await tester.pump();
+    expect(drops, 0);
     expect(c.pendingConnection.value, isNull);
     expect(c.mode.value, FlowInteractionMode.idle);
   });

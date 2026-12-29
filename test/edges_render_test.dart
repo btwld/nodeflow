@@ -382,9 +382,8 @@ void main() {
   });
 }
 
-/// A controller with two ported nodes and the edge `e` between them: the source
-/// anchor lands at (220, 130) and the target at (400, 130), so the wire runs
-/// along y = 130 whatever the edge style.
+/// Edge `e` connects the source port at (220, 130) to the target port at
+/// (400, 130), so the wire runs along y = 130 for every edge style.
 FlowController<String, String> _wiredController({Color? accent}) {
   final c = FlowController<String, String>();
   c.addNode(node('a', 100, 100, ports: const <FlowPort>[_outPort]));

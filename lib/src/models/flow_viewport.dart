@@ -2,85 +2,59 @@ import 'dart:ui';
 
 import 'coordinates.dart';
 
-/// Maps the infinite graph coordinate space onto the screen: a pan offset
-/// ([x], [y]) in screen pixels plus a [zoom] scale factor.
+/// A uniform scale around the graph origin, followed by a screen translation.
+/// [x] and [y] locate graph (0, 0) in logical pixels within the canvas.
 final class FlowViewport {
-  const FlowViewport({this.x = 0.0, this.y = 0.0, this.zoom = 1.0});
-
-  /// Horizontal pan offset in screen pixels (positive moves the graph right).
   final double x;
-
-  /// Vertical pan offset in screen pixels (positive moves the graph down).
   final double y;
 
-  /// Zoom scale factor where `1.0` is 100%.
+  /// Logical pixels per graph unit.
   final double zoom;
 
-  GraphPosition toGraph(ScreenPosition screenPoint) {
-    return GraphPosition(
-      Offset((screenPoint.dx - x) / zoom, (screenPoint.dy - y) / zoom),
-    );
+  const FlowViewport({this.x = 0, this.y = 0, this.zoom = 1});
+
+  Offset get _origin => Offset(x, y);
+
+  // Displacements have no origin. Only absolute points need the translation.
+  ScreenOffset toScreenOffset(GraphOffset delta) =>
+      ScreenOffset(delta.offset * zoom);
+
+  GraphOffset toGraphOffset(ScreenOffset delta) =>
+      GraphOffset(delta.offset / zoom);
+
+  ScreenPosition toScreen(GraphPosition point) =>
+      ScreenPosition(point.offset * zoom + _origin);
+
+  GraphPosition toGraph(ScreenPosition point) =>
+      GraphPosition((point.offset - _origin) / zoom);
+
+  ScreenRect toScreenRect(GraphRect bounds) => ScreenRect.fromPoints(
+    toScreen(bounds.topLeft),
+    toScreen(bounds.bottomRight),
+  );
+
+  GraphRect toGraphRect(ScreenRect bounds) {
+    final opposite = ScreenPosition(bounds.rect.bottomRight);
+    return GraphRect.fromPoints(toGraph(bounds.topLeft), toGraph(opposite));
   }
 
-  GraphOffset toGraphOffset(ScreenOffset screenOffset) {
-    return GraphOffset(Offset(screenOffset.dx / zoom, screenOffset.dy / zoom));
-  }
+  /// The graph footprint of a canvas with its top left at screen (0, 0).
+  GraphRect getVisibleArea(Size screenSize) =>
+      toGraphRect(ScreenRect(Offset.zero & screenSize));
 
-  ScreenPosition toScreen(GraphPosition graphPoint) {
-    return ScreenPosition(
-      Offset(graphPoint.dx * zoom + x, graphPoint.dy * zoom + y),
-    );
-  }
+  bool isRectVisible(GraphRect bounds, Size screenSize) =>
+      bounds.overlaps(getVisibleArea(screenSize));
 
-  ScreenOffset toScreenOffset(GraphOffset graphOffset) {
-    return ScreenOffset(Offset(graphOffset.dx * zoom, graphOffset.dy * zoom));
-  }
-
-  ScreenRect toScreenRect(GraphRect graphRect) {
-    return ScreenRect.fromPoints(
-      toScreen(graphRect.topLeft),
-      toScreen(graphRect.bottomRight),
-    );
-  }
-
-  GraphRect toGraphRect(ScreenRect screenRect) {
-    return GraphRect.fromPoints(
-      toGraph(screenRect.topLeft),
-      toGraph(ScreenPosition(screenRect.rect.bottomRight)),
-    );
-  }
-
-  /// The visible area in graph coordinates, for culling.
-  GraphRect getVisibleArea(Size screenSize) {
-    return GraphRect.fromPoints(
-      toGraph(ScreenPosition.zero),
-      toGraph(ScreenPosition.fromXY(screenSize.width, screenSize.height)),
-    );
-  }
-
-  bool isRectVisible(GraphRect rect, Size screenSize) {
-    return getVisibleArea(screenSize).overlaps(rect);
-  }
-
-  FlowViewport copyWith({double? x, double? y, double? zoom}) {
-    return FlowViewport(
-      x: x ?? this.x,
-      y: y ?? this.y,
-      zoom: zoom ?? this.zoom,
-    );
-  }
+  FlowViewport copyWith({double? x, double? y, double? zoom}) =>
+      FlowViewport(zoom: zoom ?? this.zoom, x: x ?? this.x, y: y ?? this.y);
 
   @override
-  bool operator ==(Object other) {
-    if (identical(this, other)) return true;
-    return other is FlowViewport &&
-        other.x == x &&
-        other.y == y &&
-        other.zoom == zoom;
-  }
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is FlowViewport && zoom == other.zoom && _origin == other._origin;
 
   @override
-  int get hashCode => Object.hash(x, y, zoom);
+  int get hashCode => Object.hash(zoom, _origin);
 
   @override
   String toString() => 'FlowViewport(x: $x, y: $y, zoom: $zoom)';

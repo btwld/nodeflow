@@ -1,175 +1,152 @@
 import 'dart:ui';
 
-/// Absolute position in graph/world coordinate space. Extension types keep
-/// graph and screen coordinates from being mixed at compile time.
-extension type const GraphPosition(Offset offset) {
-  GraphPosition.fromXY(double dx, double dy) : this(Offset(dx, dy));
+// Share scalar measurements only. Arithmetic stays on the concrete types so
+// that each operation requires both arguments in the same coordinate system.
+extension type _Components(Offset offset) {
+  double get dx => offset.dx;
+  double get dy => offset.dy;
+}
 
+extension type _Position(Offset offset) implements _Components {
+  bool get isFinite => offset.isFinite;
+}
+
+extension type _Movement(Offset offset) implements _Components {
+  double get distance => offset.distance;
+}
+
+/// A point in the graph, independent of the current view.
+extension type const GraphPosition(Offset offset) implements _Position {
   static const zero = GraphPosition(Offset.zero);
 
-  double get dx => offset.dx;
+  GraphPosition.fromXY(double x, double y) : offset = Offset(x, y);
 
-  double get dy => offset.dy;
+  double distanceTo(GraphPosition point) => (this - point).offset.distance;
 
-  bool get isFinite => offset.isFinite;
+  static GraphPosition lerp(GraphPosition start, GraphPosition end, double t) {
+    final sample = Offset.lerp(start.offset, end.offset, t);
+    return GraphPosition(sample!);
+  }
 
-  GraphPosition operator +(GraphPosition other) =>
-      GraphPosition(offset + other.offset);
+  GraphPosition operator +(GraphPosition point) =>
+      GraphPosition.fromXY(dx + point.dx, dy + point.dy);
 
-  GraphPosition operator -(GraphPosition other) =>
-      GraphPosition(offset - other.offset);
+  GraphPosition operator -(GraphPosition point) =>
+      GraphPosition.fromXY(dx - point.dx, dy - point.dy);
 
-  GraphPosition operator *(double operand) => GraphPosition(offset * operand);
-
-  double distanceTo(GraphPosition other) => (offset - other.offset).distance;
-
-  static GraphPosition lerp(GraphPosition a, GraphPosition b, double t) =>
-      GraphPosition(Offset.lerp(a.offset, b.offset, t)!);
+  GraphPosition operator *(double scale) => GraphPosition(offset * scale);
 }
 
-/// Absolute position in screen coordinate space (pixels, post pan/zoom).
-extension type const ScreenPosition(Offset offset) {
-  ScreenPosition.fromXY(double dx, double dy) : this(Offset(dx, dy));
-
+/// A point relative to the top left of the canvas, in logical pixels.
+extension type const ScreenPosition(Offset offset) implements _Position {
   static const zero = ScreenPosition(Offset.zero);
 
-  double get dx => offset.dx;
+  ScreenPosition.fromXY(double x, double y) : offset = Offset(x, y);
 
-  double get dy => offset.dy;
+  ScreenPosition operator +(ScreenPosition point) =>
+      ScreenPosition.fromXY(dx + point.dx, dy + point.dy);
 
-  bool get isFinite => offset.isFinite;
-
-  ScreenPosition operator +(ScreenPosition other) =>
-      ScreenPosition(offset + other.offset);
-
-  ScreenPosition operator -(ScreenPosition other) =>
-      ScreenPosition(offset - other.offset);
+  ScreenPosition operator -(ScreenPosition point) =>
+      ScreenPosition.fromXY(dx - point.dx, dy - point.dy);
 }
 
-/// A delta/movement in graph coordinate space (scaling only, no pan).
-extension type const GraphOffset(Offset offset) {
-  GraphOffset.fromXY(double dx, double dy) : this(Offset(dx, dy));
-
+/// Travel in graph units, for example the change in a node's position.
+extension type const GraphOffset(Offset offset) implements _Movement {
   static const zero = GraphOffset(Offset.zero);
 
-  double get dx => offset.dx;
+  GraphOffset.fromXY(double x, double y) : offset = Offset(x, y);
 
-  double get dy => offset.dy;
+  GraphOffset operator +(GraphOffset step) => GraphOffset(offset + step.offset);
 
-  double get distance => offset.distance;
+  GraphOffset operator -(GraphOffset step) => GraphOffset(offset - step.offset);
 
-  GraphOffset operator +(GraphOffset other) =>
-      GraphOffset(offset + other.offset);
-
-  GraphOffset operator -(GraphOffset other) =>
-      GraphOffset(offset - other.offset);
-
-  GraphOffset operator *(double operand) => GraphOffset(offset * operand);
+  GraphOffset operator *(double factor) => GraphOffset(offset * factor);
 }
 
-/// A delta/movement in screen coordinate space.
-extension type const ScreenOffset(Offset offset) {
-  ScreenOffset.fromXY(double dx, double dy) : this(Offset(dx, dy));
-
+/// Travel measured in logical pixels on the canvas.
+extension type const ScreenOffset(Offset offset) implements _Movement {
   static const zero = ScreenOffset(Offset.zero);
 
-  double get dx => offset.dx;
+  ScreenOffset.fromXY(double x, double y) : offset = Offset(x, y);
 
-  double get dy => offset.dy;
+  ScreenOffset operator +(ScreenOffset step) =>
+      ScreenOffset(offset + step.offset);
 
-  double get distance => offset.distance;
-
-  ScreenOffset operator +(ScreenOffset other) =>
-      ScreenOffset(offset + other.offset);
-
-  ScreenOffset operator -(ScreenOffset other) =>
-      ScreenOffset(offset - other.offset);
+  ScreenOffset operator -(ScreenOffset step) =>
+      ScreenOffset(offset - step.offset);
 }
 
 extension GraphPositionOffsetExtension on GraphPosition {
-  GraphPosition translate(GraphOffset delta) =>
-      GraphPosition(offset + delta.offset);
+  GraphPosition translate(GraphOffset by) =>
+      GraphPosition(offset.translate(by.dx, by.dy));
 }
 
 extension ScreenPositionOffsetExtension on ScreenPosition {
-  ScreenPosition translate(ScreenOffset delta) =>
-      ScreenPosition(offset + delta.offset);
+  ScreenPosition translate(ScreenOffset by) =>
+      ScreenPosition(offset.translate(by.dx, by.dy));
 }
 
-/// A rectangle in graph/world coordinate space.
-extension type const GraphRect(Rect rect) {
-  GraphRect.fromLTWH(double left, double top, double width, double height)
-    : this(Rect.fromLTWH(left, top, width, height));
+extension type _Dimensions(Rect rect) {
+  Size get size => rect.size;
+  double get width => rect.width;
+  double get height => rect.height;
+}
 
-  GraphRect.fromPoints(GraphPosition a, GraphPosition b)
-    : this(Rect.fromPoints(a.offset, b.offset));
+/// Axis-aligned bounds in the graph. The right and bottom edges are exclusive.
+extension type const GraphRect(Rect rect) implements _Dimensions {
+  static const zero = GraphRect(Rect.zero);
+
+  GraphRect.fromPoints(GraphPosition start, GraphPosition end)
+    : rect = Rect.fromPoints(start.offset, end.offset);
+
+  GraphRect.fromLTWH(double x, double y, double width, double height)
+    : rect = Rect.fromLTWH(x, y, width, height);
 
   GraphRect.fromCenter({
     required GraphPosition center,
     required double width,
     required double height,
-  }) : this(
-         Rect.fromCenter(center: center.offset, width: width, height: height),
+  }) : rect = Rect.fromCenter(
+         center: center.offset,
+         width: width,
+         height: height,
        );
-
-  static const zero = GraphRect(Rect.zero);
-
-  GraphPosition get topLeft => GraphPosition(rect.topLeft);
-
-  GraphPosition get bottomRight => GraphPosition(rect.bottomRight);
-
-  GraphPosition get center => GraphPosition(rect.center);
-
-  double get left => rect.left;
-
-  double get top => rect.top;
-
-  double get right => rect.right;
-
-  double get bottom => rect.bottom;
-
-  double get width => rect.width;
-
-  double get height => rect.height;
-
-  Size get size => rect.size;
 
   bool get isEmpty => rect.isEmpty;
 
-  bool contains(GraphPosition point) => rect.contains(point.offset);
+  GraphPosition get center => GraphPosition(rect.center);
+  GraphPosition get topLeft => GraphPosition.fromXY(left, top);
+  GraphPosition get bottomRight => GraphPosition.fromXY(right, bottom);
 
-  bool overlaps(GraphRect other) => rect.overlaps(other.rect);
+  double get left => rect.left;
+  double get right => rect.right;
+  double get top => rect.top;
+  double get bottom => rect.bottom;
 
-  GraphRect expandToInclude(GraphRect other) =>
-      GraphRect(rect.expandToInclude(other.rect));
+  GraphRect translate(GraphOffset by) => GraphRect(rect.shift(by.offset));
 
-  GraphRect inflate(double delta) => GraphRect(rect.inflate(delta));
+  GraphRect inflate(double margin) => GraphRect(rect.inflate(margin));
 
-  GraphRect translate(GraphOffset delta) =>
-      GraphRect(rect.translate(delta.dx, delta.dy));
+  GraphRect expandToInclude(GraphRect bounds) =>
+      GraphRect(rect.expandToInclude(bounds.rect));
+
+  bool contains(GraphPosition location) => rect.contains(location.offset);
+  bool overlaps(GraphRect bounds) => rect.overlaps(bounds.rect);
 }
 
-/// A rectangle in screen coordinate space.
-extension type const ScreenRect(Rect rect) {
-  ScreenRect.fromLTWH(double left, double top, double width, double height)
-    : this(Rect.fromLTWH(left, top, width, height));
-
-  ScreenRect.fromPoints(ScreenPosition a, ScreenPosition b)
-    : this(Rect.fromPoints(a.offset, b.offset));
-
+/// Axis-aligned bounds relative to the canvas origin.
+extension type const ScreenRect(Rect rect) implements _Dimensions {
   static const zero = ScreenRect(Rect.zero);
 
-  ScreenPosition get topLeft => ScreenPosition(rect.topLeft);
+  ScreenRect.fromPoints(ScreenPosition start, ScreenPosition end)
+    : rect = Rect.fromPoints(start.offset, end.offset);
+
+  ScreenRect.fromLTWH(double x, double y, double width, double height)
+    : rect = Rect.fromLTWH(x, y, width, height);
 
   ScreenPosition get center => ScreenPosition(rect.center);
+  ScreenPosition get topLeft => ScreenPosition.fromXY(rect.left, rect.top);
 
-  double get width => rect.width;
-
-  double get height => rect.height;
-
-  Size get size => rect.size;
-
-  bool contains(ScreenPosition point) => rect.contains(point.offset);
-
-  bool overlaps(ScreenRect other) => rect.overlaps(other.rect);
+  bool contains(ScreenPosition location) => rect.contains(location.offset);
+  bool overlaps(ScreenRect bounds) => rect.overlaps(bounds.rect);
 }
