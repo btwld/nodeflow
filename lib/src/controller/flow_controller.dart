@@ -3,6 +3,7 @@ import 'dart:ui' show Color, Size;
 
 import 'package:flutter/foundation.dart';
 
+import '../geometry/port_anchor.dart' show portById;
 import '../models/connection.dart';
 import '../models/coordinates.dart';
 import '../models/flow_edge.dart';
@@ -156,6 +157,8 @@ class FlowController<T, E> extends ChangeNotifier {
   // Nodes touched by the in-flight drag; snapped together on [commitMove].
   final Set<String> _activeMove = <String>{};
 
+  _NodeDrag? _nodeDrag;
+
   // The in-flight drag session: each dragged node's position at
   // [beginNodeDrag] plus the raw pointer offset accumulated since. Positions
   // are recomputed from these every event, so an alignment correction never
@@ -169,6 +172,128 @@ class FlowController<T, E> extends ChangeNotifier {
 
   // Anchor of the in-flight marquee, in graph coordinates.
   GraphPosition? _marqueeAnchor;
+
+  /// Reconciles a complete app snapshot by id, with at most one structural
+  /// notification. Both iterables are read before applying changes. Duplicate
+  /// node or edge ids throw [ArgumentError]. As with [addEdge], the app may
+  /// include edges whose endpoints cannot yet be resolved.
+  ///
+  /// Retained ids keep selection, insertion order, z-order and measured sizes.
+  /// Positions come from the app except during a node drag, which keeps its
+  /// live positions and rollback points. Removing the gesture's source cancels
+  /// the drag. No edit callbacks fire.
+  ///
+  /// Equal content (including payloads compared with `==`) reuses the existing
+  /// objects. The controller owns the objects it adopts and disposes removed
+  /// or replaced ones, never their payloads. Use [getNode] and [getEdge] to
+  /// access the current objects after syncing.
+  void sync({
+    required Iterable<FlowNode<T>> nodes,
+    required Iterable<FlowEdge<E>> edges,
+  }) {
+    final nextNodes = _indexById(nodes, (node) => node.id, 'nodes');
+    final nextEdges = _indexById(edges, (edge) => edge.id, 'edges');
+    var changed = false;
+    final selected = {..._selection.value};
+    var edgeSelectionChanged = false;
+
+    _nodes.removeWhere((id, node) {
+      if (nextNodes.containsKey(id)) return false;
+      changed = true;
+      selected.remove(id);
+      _activeMove.remove(id);
+      node.dispose();
+      return true;
+    });
+    _edges.removeWhere((id, edge) {
+      if (nextEdges.containsKey(id)) return false;
+      changed = true;
+      if (edge.selected.value) edgeSelectionChanged = true;
+      edge.dispose();
+      return true;
+    });
+
+    _syncDrag();
+    for (final node in nextNodes.values) {
+      final current = _nodes[node.id];
+      if (identical(current, node)) continue;
+      if (current == null) {
+        _nodes[node.id] = node;
+        if (node.selected.value) selected.add(node.id);
+      } else {
+        final dragging = _dragStartPositions.containsKey(node.id);
+        if (_sameNodeContent(current, node)) {
+          if (!dragging) current.position.value = node.position.value;
+          continue;
+        }
+        // Preserve the raw drag anchors too. A snapped display position
+        // must not feed back into the next pointer delta.
+        if (dragging) node.position.value = current.position.value;
+        _installNode(current, node);
+      }
+      changed = true;
+    }
+    for (final edge in nextEdges.values) {
+      final current = _edges[edge.id];
+      if (current == null) {
+        _edges[edge.id] = edge;
+        if (edge.selected.value) edgeSelectionChanged = true;
+      } else {
+        if (identical(current, edge) || _sameEdgeContent(current, edge)) {
+          continue;
+        }
+        _installEdge(current, edge);
+      }
+      changed = true;
+    }
+
+    if (!changed) return;
+    _syncConnection();
+    if (!setEquals(selected, _selection.value)) {
+      _selection.value = Set.unmodifiable(selected);
+    }
+    if (edgeSelectionChanged) _bumpEdgeSelection();
+    _bumpStructure();
+  }
+
+  void _syncDrag() {
+    final drag = _nodeDrag;
+    if (drag == null) return;
+    if (!_nodes.containsKey(drag.sourceId)) {
+      cancelNodeDrag();
+      return;
+    }
+    _dragStartPositions.removeWhere((id, _) => !_nodes.containsKey(id));
+    _dragAnchors.removeWhere((id, _) => !_nodes.containsKey(id));
+    if (_dragStartPositions.length != _draggingNodeIds.value.length) {
+      _draggingNodeIds.value = Set.unmodifiable(_dragStartPositions.keys);
+    }
+  }
+
+  void _syncConnection() {
+    final pending = _pendingConnection.value;
+    if (pending == null) return;
+    final source = _nodes[pending.sourceNodeId];
+    final port = source == null
+        ? null
+        : portById(source, pending.sourcePort.id);
+    if (port == null || port.kind != pending.sourcePort.kind) {
+      endConnection();
+      return;
+    }
+    final target = _nodes[pending.targetNodeId];
+    final targetPort = target == null || !pending.hasTarget
+        ? null
+        : portById(target, pending.targetPort!.id);
+    final compatible = targetPort != null && targetPort.kind != port.kind;
+    _pendingConnection.value = PendingConnection(
+      sourceNodeId: pending.sourceNodeId,
+      sourcePort: port,
+      point: pending.point,
+      targetNodeId: compatible ? pending.targetNodeId : null,
+      targetPort: compatible ? targetPort : null,
+    );
+  }
 
   // ---------------------------------------------------------------------------
   // Nodes
@@ -195,10 +320,7 @@ class FlowController<T, E> extends ChangeNotifier {
     final existing = _nodes[node.id];
     if (existing == null) return false;
     if (identical(existing, node)) return true;
-    node.selected.value = existing.selected.value;
-    node.measuredSize.value = existing.measuredSize.value;
-    node.zIndex.value = existing.zIndex.value;
-    _nodes[node.id] = node;
+    _installNode(existing, node);
     if (_dragStartPositions.containsKey(node.id)) {
       // Re-anchor an in-flight drag so the caller-supplied position wins and
       // the drag continues from it instead of reverting on the next event.
@@ -206,9 +328,16 @@ class FlowController<T, E> extends ChangeNotifier {
         _dragRawOffset * -1,
       );
     }
-    existing.dispose();
     _bumpStructure();
     return true;
+  }
+
+  void _installNode(FlowNode<T> existing, FlowNode<T> node) {
+    node.selected.value = existing.selected.value;
+    node.measuredSize.value = existing.measuredSize.value;
+    node.zIndex.value = existing.zIndex.value;
+    _nodes[node.id] = node;
+    existing.dispose();
   }
 
   /// Updates application data while preserving the node's geometry, ports,
@@ -480,6 +609,7 @@ class FlowController<T, E> extends ChangeNotifier {
       for (final nid in _selection.value)
         if (_nodes[nid]?.locked == false) nid,
     };
+    _nodeDrag = _NodeDrag(id);
     _dragAnchors.clear();
     _dragStartPositions
       ..clear()
@@ -519,6 +649,7 @@ class FlowController<T, E> extends ChangeNotifier {
   }
 
   void _clearNodeDrag() {
+    _nodeDrag = null;
     _dragStartPositions.clear();
     _dragAnchors.clear();
     _dragRawOffset = GraphOffset.zero;
@@ -564,6 +695,25 @@ class FlowController<T, E> extends ChangeNotifier {
     if (_edges.containsKey(edge.id)) return;
     _edges[edge.id] = edge;
     _bumpStructure();
+  }
+
+  /// Replaces an edge by id, preserving selection and insertion order.
+  /// All other fields, including the app-owned accent, come from [edge].
+  /// Returns `false` for an unknown id. The controller disposes the old edge.
+  /// The caller retains ownership of its data.
+  bool replaceEdge(FlowEdge<E> edge) {
+    final existing = _edges[edge.id];
+    if (existing == null) return false;
+    if (identical(existing, edge)) return true;
+    _installEdge(existing, edge);
+    _bumpStructure();
+    return true;
+  }
+
+  void _installEdge(FlowEdge<E> existing, FlowEdge<E> edge) {
+    edge.selected.value = existing.selected.value;
+    _edges[edge.id] = edge;
+    existing.dispose();
   }
 
   /// Removes the edge with [id].
@@ -972,6 +1122,65 @@ class FlowController<T, E> extends ChangeNotifier {
     super.dispose();
   }
 }
+
+// A sync can shrink a multi-node drag without ending the pointer session.
+// Keep its identity separate from the immutable membership snapshots.
+final class _NodeDrag {
+  _NodeDrag(this.sourceId);
+  final String sourceId;
+}
+
+extension CanvasDragSession<T, E> on FlowController<T, E> {
+  Object? get nodeDragSession => _nodeDrag;
+}
+
+Map<String, V> _indexById<V>(
+  Iterable<V> values,
+  String Function(V) idOf,
+  String name,
+) {
+  final result = <String, V>{};
+  for (final value in values) {
+    final id = idOf(value);
+    if (result.containsKey(id)) {
+      throw ArgumentError.value(id, name, 'duplicate id');
+    }
+    result[id] = value;
+  }
+  return result;
+}
+
+bool _sameNodeContent<T>(FlowNode<T> a, FlowNode<T> b) {
+  if (a.type != b.type ||
+      a.locked != b.locked ||
+      a.data != b.data ||
+      a.ports.length != b.ports.length) {
+    return false;
+  }
+  for (var i = 0; i < a.ports.length; i++) {
+    final x = a.ports[i];
+    final y = b.ports[i];
+    if (x.id != y.id ||
+        x.kind != y.kind ||
+        x.side != y.side ||
+        x.visual != y.visual ||
+        x.label != y.label ||
+        x.accent != y.accent) {
+      return false;
+    }
+  }
+  return true;
+}
+
+bool _sameEdgeContent<E>(FlowEdge<E> a, FlowEdge<E> b) =>
+    a.sourceNodeId == b.sourceNodeId &&
+    a.sourcePortId == b.sourcePortId &&
+    a.targetNodeId == b.targetNodeId &&
+    a.targetPortId == b.targetPortId &&
+    a.label == b.label &&
+    a.dangling == b.dangling &&
+    a.accent == b.accent &&
+    a.data == b.data;
 
 // Cache one view per notifier so listeners can subscribe across rebuilds
 // without exposing the writable notifier through a downcast.
