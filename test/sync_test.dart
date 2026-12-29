@@ -168,6 +168,20 @@ void main() {
     },
   );
 
+  test('sync in onMoveCommitted applies the document position immediately', () {
+    c.onMoveCommitted = (moves) {
+      expect(moves['a'], GraphPosition.fromXY(113.4, 100));
+      c.sync(nodes: [_node('a', x: 113), _node('b', x: 400)], edges: c.edges);
+    };
+    c
+      ..beginNodeDrag('a')
+      ..moveNodeBy('a', GraphOffset.fromXY(13.4, 0))
+      ..endNodeDrag();
+    expect(c.getNode('a')!.position.value, GraphPosition.fromXY(113, 100));
+    expect(c.draggingNodeIds.value, isEmpty);
+    expect(c.mode.value, FlowInteractionMode.idle);
+  });
+
   test('removing the drag source ends the gesture without committing', () {
     c.onMoveCommitted = (_) => fail('a removed drag source cannot commit');
     c

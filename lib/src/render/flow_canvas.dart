@@ -66,8 +66,9 @@ class NodeFlow<T, E> extends StatefulWidget {
   /// [FlowTheme.dark] when there is none.
   final FlowTheme? theme;
 
-  /// Fits once per controller attachment, after the first non-empty graph
-  /// has been measured. Nodes may arrive after the canvas mounts.
+  /// Fits each controller once on this canvas, after the first non-empty graph
+  /// has been measured. Nodes may arrive after mount. Changing the viewport
+  /// before measurement cancels the fit, including a user pan or zoom.
   final bool fitViewOnLoad;
 
   /// How edges are routed between ports. Defaults to [FlowEdgeStyle.bezier].
@@ -183,19 +184,25 @@ class _NodeFlowState<T, E> extends State<NodeFlow<T, E>>
     });
   }
 
-  bool _didFit = false;
+  // Remember completed and cancelled fits across tab switches without
+  // keeping detached controllers alive.
+  final _initialFitHandled = Expando<bool>();
   ValueNotifier<Size>? _waitingForSize;
 
   Future<void> _fitAfterLayout(List<FlowNode<T>> nodes) async {
     _stopWaitingForSize();
-    if (_didFit || !widget.fitViewOnLoad || nodes.isEmpty) return;
     final controller = _controller;
+    if (!widget.fitViewOnLoad ||
+        nodes.isEmpty ||
+        _initialFitHandled[controller] == true) {
+      return;
+    }
     final version = controller.structureVersion.value;
     // NodeContainer publishes sizes in post-frame callbacks, even when a
     // seed already matches. Resume after all reports from this layout.
     await WidgetsBinding.instance.endOfFrame;
     if (!mounted ||
-        _didFit ||
+        _initialFitHandled[controller] == true ||
         !widget.fitViewOnLoad ||
         !identical(controller, _controller) ||
         controller.structureVersion.value != version ||
@@ -211,7 +218,7 @@ class _NodeFlowState<T, E> extends State<NodeFlow<T, E>>
         return;
       }
     }
-    _didFit = true;
+    _initialFitHandled[controller] = true;
     controller.fitView();
   }
 
@@ -238,7 +245,6 @@ class _NodeFlowState<T, E> extends State<NodeFlow<T, E>>
     if (!identical(oldWidget.controller, widget.controller)) {
       _cancelControllerInteraction(oldWidget.controller);
       _detachController(oldWidget.controller);
-      _didFit = false;
       _attachController(widget.controller);
       _syncTransformFromController();
       _resetPointer();
@@ -345,6 +351,11 @@ class _NodeFlowState<T, E> extends State<NodeFlow<T, E>>
   }
 
   void _onViewportChanged() {
+    // Viewer gestures also change the controller while _syncing is true.
+    if (_initialFitHandled[_controller] != true) {
+      _initialFitHandled[_controller] = true;
+      _stopWaitingForSize();
+    }
     if (_syncing) return;
     _syncTransformFromController();
   }

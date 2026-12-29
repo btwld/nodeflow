@@ -550,9 +550,14 @@ class FlowController<T, E> extends ChangeNotifier {
   /// positions, so a mid-drag commit sticks instead of being undone by the
   /// next pointer event.
   void commitMove() {
+    final committed = _commitPositions();
+    if (committed.isNotEmpty) onMoveCommitted?.call(committed);
+  }
+
+  Map<String, GraphPosition> _commitPositions() {
     final aligned = _activeGuides.value.isNotEmpty;
     if (aligned) _activeGuides.value = const [];
-    if (_activeMove.isEmpty) return;
+    if (_activeMove.isEmpty) return const {};
     final committed = <String, GraphPosition>{};
     for (final id in _activeMove) {
       final n = _nodes[id];
@@ -580,7 +585,7 @@ class FlowController<T, E> extends ChangeNotifier {
       _dragAnchors.clear();
       _dragRawOffset = GraphOffset.zero;
     }
-    if (committed.isNotEmpty) onMoveCommitted?.call(committed);
+    return committed;
   }
 
   static bool _sameGuides(
@@ -623,13 +628,16 @@ class FlowController<T, E> extends ChangeNotifier {
     _mode.value = FlowInteractionMode.draggingNode;
   }
 
-  /// Commits the in-flight drag and returns to [FlowInteractionMode.idle].
+  /// Commits the in-flight drag and returns to [FlowInteractionMode.idle]
+  /// before [onMoveCommitted] so the app can [sync] corrected positions.
   void endNodeDrag() {
+    final Map<String, GraphPosition> committed;
     try {
-      commitMove();
+      committed = _commitPositions();
     } finally {
       _clearNodeDrag();
     }
+    if (committed.isNotEmpty) onMoveCommitted?.call(committed);
   }
 
   /// Aborts the in-flight drag, restoring every dragged node to its position

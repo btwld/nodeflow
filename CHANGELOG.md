@@ -31,7 +31,8 @@
 ### Canvas behavior
 
 - `fitViewOnLoad` waits for the first measured graph, including nodes loaded
-  after mount. Later graph edits leave the camera alone.
+  after mount. A pan, zoom or viewport change cancels a pending fit.
+  Switching back to a controller restores its camera.
 - Wire selection now follows the curve more closely. The canvas skips
   off-screen wires and keeps the existing dashed appearance.
 - Small mouse movements now count as node clicks, including Shift-clicks.
