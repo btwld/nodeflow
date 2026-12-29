@@ -16,6 +16,40 @@ import '../theme/flow_theme.dart';
 import 'port_handle.dart';
 import 'unbounded.dart';
 
+/// Each handle depends on its (node id, port id) pair. Pointer movement
+/// within the same target only affects the connection preview.
+class PortHighlights extends InheritedModel<(String, String)> {
+  PortHighlights({
+    super.key,
+    required PendingConnection? pending,
+    required super.child,
+  }) : _target = pending != null && pending.hasTarget
+           ? (pending.targetNodeId!, pending.targetPort!.id)
+           : null;
+
+  final (String, String)? _target;
+
+  static bool isHighlighted(BuildContext context, (String, String) port) {
+    final highlights = InheritedModel.inheritFrom<PortHighlights>(
+      context,
+      aspect: port,
+    );
+    return highlights?._target == port;
+  }
+
+  @override
+  bool updateShouldNotify(PortHighlights oldWidget) =>
+      _target != oldWidget._target;
+
+  @override
+  bool updateShouldNotifyDependent(
+    PortHighlights oldWidget,
+    Set<(String, String)> dependencies,
+  ) =>
+      dependencies.contains(oldWidget._target) ||
+      dependencies.contains(_target);
+}
+
 /// Hosts a single node's builder output at the node's graph position, with its
 /// port handles stacked over the node edges.
 ///
@@ -208,18 +242,14 @@ class _NodeContainerState<T, E> extends State<NodeContainer<T, E>> {
       key: ValueKey<String>('port-${node.id}-${port.id}'),
       left: localX - size / 2,
       top: localY - size / 2,
-      child: ValueListenableBuilder<PendingConnection?>(
-        valueListenable: controller.pendingConnection,
-        builder: (context, pending, _) {
-          final highlighted =
-              pending != null &&
-              pending.targetNodeId == node.id &&
-              pending.targetPort?.id == port.id;
+      child: Builder(
+        builder: (context) {
+          final portId = (node.id, port.id);
           return PortHandle(
             onPointerDown: widget.onPortPointerDown,
             port: port,
             theme: theme,
-            highlighted: highlighted,
+            highlighted: PortHighlights.isHighlighted(context, portId),
             onHoverChanged: (entered) => _reportHover(port, size, entered),
             onDragStart: (g) => onPortDragStart(node.id, port, g),
             onDragUpdate: onPortDragUpdate,
