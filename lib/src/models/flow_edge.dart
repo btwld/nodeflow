@@ -17,9 +17,6 @@ final class FlowEdge<E> {
     this.data,
     bool selected = false,
     this.dangling = false,
-    @Deprecated(
-      'The canvas does not paint edge labels. Store metadata in data.',
-    )
     this.label,
     this.accent,
   }) : selected = ValueNotifier(selected);
@@ -54,7 +51,6 @@ final class FlowEdge<E> {
   /// Optional application-owned label metadata.
   ///
   /// The built-in renderer does not currently paint edge labels.
-  @Deprecated('The canvas does not paint edge labels. Store metadata in data.')
   final String? label;
 
   /// Optional stroke color override, painted instead of [FlowTheme.edge].

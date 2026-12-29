@@ -6,6 +6,7 @@ enum FlowInteractionMode {
   /// No active pointer interaction.
   idle,
 
+  /// Legacy pan and zoom mode. The canvas stays in [idle] during navigation.
   @Deprecated(
     'Pan and zoom stay idle. Listen to FlowController.viewport for changes.',
   )

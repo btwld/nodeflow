@@ -12,8 +12,10 @@
   `select` for writes. The controller owns disposal. The list returned by
   `activeGuides.value` is now unmodifiable.
 - **Breaking** — `NodeFlow.onConnect` now has type
-  `void Function(FlowConnectionRequest)?`. Existing boolean-returning
-  handlers still work, but callers can no longer read a result. Use
+  `void Function(FlowConnectionRequest)?`. Boolean-returning method references
+  and arrow functions still work. In inline block handlers, remove a final
+  `return true;` and change early exits such as `return false;` to `return;`.
+  Callers can no longer read a result from `onConnect`. Use
   `isValidConnection` for validation and `addEdge` to accept a request.
 - **Breaking** — `package:node_flow/node_flow.dart` no longer exports
   `AlignmentSnapResult`, `resolveAlignmentSnap`, `portById`, `MinimapPainter`,
@@ -22,8 +24,6 @@
   snapping, `FlowNode.ports` for port lookup and `Minimap` for the overlay.
 - Deprecated `FlowInteractionMode.panning`. Pan and zoom leave the mode at
   `idle`. Listen to `FlowController.viewport` for camera changes.
-- Deprecated `FlowEdge.label` and its constructor argument. The canvas
-  does not paint edge labels. Store label metadata in `FlowEdge.data`.
 
 ### Canvas behavior
 
