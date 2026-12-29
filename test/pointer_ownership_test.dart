@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:node_flow/node_flow.dart';
+import 'package:node_flow/src/render/minimap.dart' show MinimapPainter;
 
 import 'support/host.dart';
 

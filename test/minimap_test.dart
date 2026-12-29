@@ -2,6 +2,12 @@ import 'package:flutter/rendering.dart' show RenderCustomPaint;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:node_flow/node_flow.dart';
+import 'package:node_flow/src/render/minimap.dart'
+    show
+        MinimapProjection,
+        computeMinimapProjection,
+        minimapContentBounds,
+        viewportForMinimapTap;
 
 import 'support/host.dart';
 

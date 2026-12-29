@@ -2,6 +2,31 @@
 
 ## Unreleased
 
+### Controller and canvas API
+
+- **Breaking** — `FlowController.viewport`, `structureVersion`, `mode`,
+  `selection`, `marqueeRect`, `draggingNodeIds`, `edgeSelectionVersion`,
+  `edgeAccentVersion`, `pendingConnection` and `activeGuides` now return
+  read-only `ValueListenable` views. Reading `.value` and adding or removing
+  listeners still work. Use controller methods such as `setViewport` and
+  `select` for writes. The controller owns disposal. The list returned by
+  `activeGuides.value` is now unmodifiable.
+- **Breaking** — `NodeFlow.onConnect` now has type
+  `void Function(FlowConnectionRequest)?`. Existing boolean-returning
+  handlers still work, but callers can no longer read a result. Use
+  `isValidConnection` for validation and `addEdge` to accept a request.
+- **Breaking** — `package:node_flow/node_flow.dart` no longer exports
+  `AlignmentSnapResult`, `resolveAlignmentSnap`, `portById`, `MinimapPainter`,
+  `MinimapProjection`, `computeMinimapProjection`, `minimapContentBounds`
+  or `viewportForMinimapTap`. Use `FlowController.activeGuides` to observe
+  snapping, `FlowNode.ports` for port lookup and `Minimap` for the overlay.
+- Deprecated `FlowInteractionMode.panning`. Pan and zoom leave the mode at
+  `idle`. Listen to `FlowController.viewport` for camera changes.
+- Deprecated `FlowEdge.label` and its constructor argument. The canvas
+  does not paint edge labels. Store label metadata in `FlowEdge.data`.
+
+### Canvas behavior
+
 - Wire selection now follows the curve more closely. The canvas skips
   off-screen wires and keeps the existing dashed appearance.
 - Small mouse movements now count as node clicks, including Shift-clicks.

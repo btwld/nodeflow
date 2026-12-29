@@ -77,9 +77,9 @@ class _ConnectPageState extends State<ConnectPage> {
             edge.targetPortId == request.targetPortId,
       );
 
-  bool _onConnect(FlowConnectionRequest request) {
+  void _onConnect(FlowConnectionRequest request) {
     // Recheck when accepting; application state may change after hover.
-    if (!_isValidConnection(request)) return false;
+    if (!_isValidConnection(request)) return;
 
     _controller.addEdge(
       FlowEdge<Object?>(
@@ -90,7 +90,6 @@ class _ConnectPageState extends State<ConnectPage> {
         targetPortId: request.targetPortId,
       ),
     );
-    return true;
   }
 
   @override

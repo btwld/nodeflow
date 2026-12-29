@@ -1,13 +1,14 @@
 /// The canvas' current pointer-interaction mode.
 ///
-/// The canvas gates the [InteractiveViewer]'s pan/zoom on this: panning is
-/// allowed in [idle] and [panning], and suppressed while a node drag,
-/// connection drag, or marquee is in progress.
+/// Pan and zoom leave the controller in [idle]. A node drag, connection
+/// drag, or marquee suppresses pan and zoom.
 enum FlowInteractionMode {
   /// No active pointer interaction.
   idle,
 
-  /// The viewport is being panned/zoomed.
+  @Deprecated(
+    'Pan and zoom stay idle. Listen to FlowController.viewport for changes.',
+  )
   panning,
 
   /// One or more nodes are being dragged.
