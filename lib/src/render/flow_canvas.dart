@@ -142,7 +142,7 @@ class _NodeFlowState<T, E> extends State<NodeFlow<T, E>>
 
   /// Whether a shift key is currently held. While held, the InteractiveViewer's
   /// pan/zoom is suppressed so shift-drag draws a marquee instead of panning.
-  bool _shiftHeld = false;
+  final _shiftHeld = ValueNotifier<bool>(false);
 
   final _activePointers = <int>{};
   int? _childPointer;
@@ -223,6 +223,7 @@ class _NodeFlowState<T, E> extends State<NodeFlow<T, E>>
   @override
   void dispose() {
     HardwareKeyboard.instance.removeHandler(_onKeyEvent);
+    _shiftHeld.dispose();
     _transformationController.removeListener(_onTransformChanged);
     _cancelControllerInteraction(_controller);
     _detachController(_controller);
@@ -282,10 +283,7 @@ class _NodeFlowState<T, E> extends State<NodeFlow<T, E>>
   }
 
   bool _onKeyEvent(KeyEvent event) {
-    final shift = HardwareKeyboard.instance.isShiftPressed;
-    if (shift != _shiftHeld && mounted) {
-      setState(() => _shiftHeld = shift);
-    }
+    if (mounted) _shiftHeld.value = HardwareKeyboard.instance.isShiftPressed;
     return false; // Never consume; other handlers still run.
   }
 
@@ -578,6 +576,12 @@ class _NodeFlowState<T, E> extends State<NodeFlow<T, E>>
 
   @override
   Widget build(BuildContext context) {
+    // Tight constraints bound relayout even when the host gives us loose
+    // constraints. Keep canvas repaints inside the same viewport.
+    return SizedBox.expand(child: RepaintBoundary(child: _buildCanvas()));
+  }
+
+  Widget _buildCanvas() {
     final theme = _theme;
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -619,11 +623,15 @@ class _NodeFlowState<T, E> extends State<NodeFlow<T, E>>
                   ),
 
                   // Node layer: transformed by the InteractiveViewer.
-                  ValueListenableBuilder<FlowInteractionMode>(
-                    valueListenable: _controller.mode,
-                    builder: (context, mode, child) {
+                  ListenableBuilder(
+                    listenable: Listenable.merge([
+                      _controller.mode,
+                      _shiftHeld,
+                    ]),
+                    builder: (context, child) {
+                      final mode = _controller.mode.value;
                       final interactive =
-                          !_shiftHeld &&
+                          !_shiftHeld.value &&
                           (mode == FlowInteractionMode.idle ||
                               mode == FlowInteractionMode.panning);
                       return InteractiveViewer(
@@ -777,6 +785,15 @@ class _NodeLayer<T, E> extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    return ValueListenableBuilder<PendingConnection?>(
+      valueListenable: controller.pendingConnection,
+      builder: (context, pending, child) =>
+          PortHighlights(pending: pending, child: child!),
+      child: _buildNodes(),
+    );
+  }
+
+  Widget _buildNodes() {
     return ValueListenableBuilder<int>(
       valueListenable: controller.structureVersion,
       builder: (context, _, _) {
