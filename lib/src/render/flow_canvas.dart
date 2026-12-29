@@ -66,7 +66,9 @@ class NodeFlow<T, E> extends StatefulWidget {
   /// [FlowTheme.dark] when there is none.
   final FlowTheme? theme;
 
-  /// Whether to fit all nodes into view after the first layout.
+  /// Fits each controller once on this canvas, after the first non-empty graph
+  /// has been measured. Nodes may arrive after mount. Changing the viewport
+  /// before measurement cancels the fit, including a user pan or zoom.
   final bool fitViewOnLoad;
 
   /// How edges are routed between ports. Defaults to [FlowEdgeStyle.bezier].
@@ -179,17 +181,54 @@ class _NodeFlowState<T, E> extends State<NodeFlow<T, E>>
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       _syncDashAnimation();
-      if (!widget.fitViewOnLoad) return;
-
-      final initialController = _controller;
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted || !identical(initialController, _controller)) return;
-        initialController.fitView(padding: 0.2, maxZoom: 1);
-      });
-      // addPostFrameCallback does not request another frame. The extra frame
-      // lets deferred node-size reports land before the initial fit runs.
-      WidgetsBinding.instance.scheduleFrame();
     });
+  }
+
+  // Remember completed and cancelled fits across tab switches without
+  // keeping detached controllers alive.
+  final _initialFitHandled = Expando<bool>();
+  ValueNotifier<Size>? _waitingForSize;
+
+  Future<void> _fitAfterLayout(List<FlowNode<T>> nodes) async {
+    _stopWaitingForSize();
+    final controller = _controller;
+    if (!widget.fitViewOnLoad ||
+        nodes.isEmpty ||
+        _initialFitHandled[controller] == true) {
+      return;
+    }
+    final version = controller.structureVersion.value;
+    // NodeContainer publishes sizes in post-frame callbacks, even when a
+    // seed already matches. Resume after all reports from this layout.
+    await WidgetsBinding.instance.endOfFrame;
+    if (!mounted ||
+        _initialFitHandled[controller] == true ||
+        !widget.fitViewOnLoad ||
+        !identical(controller, _controller) ||
+        controller.structureVersion.value != version ||
+        (controller.lastKnownScreenSize?.isEmpty ?? true)) {
+      return;
+    }
+
+    _stopWaitingForSize();
+    for (final node in nodes) {
+      if (node.measuredSize.value.isEmpty) {
+        // A placeholder may grow without a graph or canvas rebuild.
+        _waitingForSize = node.measuredSize..addListener(_retryFit);
+        return;
+      }
+    }
+    _initialFitHandled[controller] = true;
+    controller.fitView();
+  }
+
+  void _retryFit() {
+    _fitAfterLayout(_controller.nodes);
+  }
+
+  void _stopWaitingForSize() {
+    _waitingForSize?.removeListener(_retryFit);
+    _waitingForSize = null;
   }
 
   @override
@@ -236,9 +275,9 @@ class _NodeFlowState<T, E> extends State<NodeFlow<T, E>>
       case FlowInteractionMode.draggingNode:
         // Rollback notifies position and mode listeners. Wait until the tree
         // is unlocked, and leave any newer drag on this controller alone.
-        final session = controller.draggingNodeIds.value;
+        final session = controller.nodeDragSession;
         WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (identical(controller.draggingNodeIds.value, session)) {
+          if (identical(controller.nodeDragSession, session)) {
             controller.cancelNodeDrag();
           }
         });
@@ -259,6 +298,7 @@ class _NodeFlowState<T, E> extends State<NodeFlow<T, E>>
   }
 
   void _detachController(FlowController<T, E> controller) {
+    _stopWaitingForSize();
     controller.viewport.removeListener(_onViewportChanged);
     controller.structureVersion.removeListener(_syncDashAnimation);
   }
@@ -311,6 +351,11 @@ class _NodeFlowState<T, E> extends State<NodeFlow<T, E>>
   }
 
   void _onViewportChanged() {
+    // Viewer gestures also change the controller while _syncing is true.
+    if (_initialFitHandled[_controller] != true) {
+      _initialFitHandled[_controller] = true;
+      _stopWaitingForSize();
+    }
     if (_syncing) return;
     _syncTransformFromController();
   }
@@ -652,6 +697,7 @@ class _NodeFlowState<T, E> extends State<NodeFlow<T, E>>
                         controller: _controller,
                         theme: theme,
                         nodeBuilder: widget.nodeBuilder,
+                        onNodesBuilt: _fitAfterLayout,
                         onNodeTap: widget.onNodeTap,
                         onNodeDoubleTap: widget.onNodeDoubleTap,
                         onNodeContextMenu: widget.onNodeContextMenu,
@@ -756,6 +802,7 @@ class _NodeLayer<T, E> extends StatelessWidget {
     required this.controller,
     required this.theme,
     required this.nodeBuilder,
+    required this.onNodesBuilt,
     required this.onPortPointerDown,
     required this.onPortDragStart,
     required this.onPortDragUpdate,
@@ -769,6 +816,7 @@ class _NodeLayer<T, E> extends StatelessWidget {
 
   final FlowController<T, E> controller;
   final FlowTheme theme;
+  final ValueChanged<List<FlowNode<T>>> onNodesBuilt;
   final Widget Function(BuildContext context, FlowNode<T> node) nodeBuilder;
   final void Function(FlowPortAnchor? anchor)? onPortHover;
   final ValueChanged<FlowNode<T>>? onNodeTap;
@@ -797,6 +845,7 @@ class _NodeLayer<T, E> extends StatelessWidget {
       valueListenable: controller.structureVersion,
       builder: (context, _, _) {
         final nodes = controller.nodes; // ascending z-order
+        onNodesBuilt(nodes);
         return UnboundedStack(
           clipBehavior: Clip.none,
           children: <Widget>[

@@ -4,6 +4,9 @@
 
 ### Controller and canvas API
 
+- `FlowController.sync(nodes: ..., edges: ...)` reconciles an app snapshot by
+  id, preserving selection, active drags, stacking order and measured sizes.
+  `replaceEdge(edge)` updates one edge in place and keeps its selection.
 - **Breaking** — `FlowController.viewport`, `structureVersion`, `mode`,
   `selection`, `marqueeRect`, `draggingNodeIds`, `edgeSelectionVersion`,
   `edgeAccentVersion`, `pendingConnection` and `activeGuides` now return
@@ -27,6 +30,9 @@
 
 ### Canvas behavior
 
+- `fitViewOnLoad` waits for the first measured graph, including nodes loaded
+  after mount. A pan, zoom or viewport change cancels a pending fit.
+  Switching back to a controller restores its camera.
 - Wire selection now follows the curve more closely. The canvas skips
   off-screen wires and keeps the existing dashed appearance.
 - Small mouse movements now count as node clicks, including Shift-clicks.

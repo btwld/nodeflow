@@ -129,11 +129,11 @@ class _NodeContainerState<T, E> extends State<NodeContainer<T, E>> {
   Timer? _singleTapTimer;
   Offset? _firstTapPosition;
   DragStartDetails? _pendingMouseDrag;
-  // Each beginNodeDrag publishes a fresh set, even for the same selection.
   // Ignore late recognizer callbacks once that session has been cancelled.
-  Set<String>? _dragSession;
+  Object? _dragSession;
   bool get _ownsDrag =>
-      identical(_dragSession, controller.draggingNodeIds.value);
+      _dragSession != null &&
+      identical(_dragSession, controller.nodeDragSession);
 
   FlowNode<T> get node => widget.node;
   FlowController<T, E> get controller => widget.controller;
@@ -209,6 +209,8 @@ class _NodeContainerState<T, E> extends State<NodeContainer<T, E>> {
                       },
                       child: _MeasureSize(
                         measuredSize: node.measuredSize,
+                        isCurrent: () =>
+                            identical(controller.getNode(node.id), node),
                         child: child,
                       ),
                     ),
@@ -362,7 +364,7 @@ class _NodeContainerState<T, E> extends State<NodeContainer<T, E>> {
     _dispatchPendingTap();
     if (node.locked) return;
     controller.beginNodeDrag(node.id);
-    _dragSession = controller.draggingNodeIds.value;
+    _dragSession = controller.nodeDragSession;
   }
 
   void _handleDragUpdate(DragUpdateDetails details) {
@@ -406,25 +408,35 @@ class _NodeContainerState<T, E> extends State<NodeContainer<T, E>> {
 /// The report is deferred to a post-frame callback so it never mutates state
 /// during layout.
 class _MeasureSize extends SingleChildRenderObjectWidget {
-  const _MeasureSize({required this.measuredSize, required Widget super.child});
+  const _MeasureSize({
+    required this.measuredSize,
+    required this.isCurrent,
+    required Widget super.child,
+  });
+
+  final bool Function() isCurrent;
 
   final ValueNotifier<Size> measuredSize;
 
   @override
   RenderObject createRenderObject(BuildContext context) =>
-      _MeasureSizeRenderObject(measuredSize);
+      _MeasureSizeRenderObject(measuredSize, isCurrent);
 
   @override
   void updateRenderObject(
     BuildContext context,
     _MeasureSizeRenderObject renderObject,
   ) {
-    renderObject.measuredSize = measuredSize;
+    renderObject
+      ..isCurrent = isCurrent
+      ..measuredSize = measuredSize;
   }
 }
 
 class _MeasureSizeRenderObject extends RenderProxyBox {
-  _MeasureSizeRenderObject(this._measuredSize);
+  _MeasureSizeRenderObject(this._measuredSize, this.isCurrent);
+
+  bool Function() isCurrent;
 
   ValueNotifier<Size> _measuredSize;
   Size? _lastReported;
@@ -445,7 +457,9 @@ class _MeasureSizeRenderObject extends RenderProxyBox {
     if (_lastReported == size) return;
     _lastReported = size;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!attached || _lastReported != size) return;
+      // An earlier post-frame callback can replace or remove the node
+      // before the render tree has a chance to detach its old notifier.
+      if (!attached || _lastReported != size || !isCurrent()) return;
       _measuredSize.value = size;
     });
   }
