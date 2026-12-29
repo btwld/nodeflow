@@ -1,95 +1,77 @@
 # Changelog
 
-## Unreleased
+## 0.3.0
 
-### Controller and canvas API
+### Breaking changes and migration from 0.2.x
 
-- `FlowController.sync(nodes: ..., edges: ...)` reconciles an app snapshot by
-  id, preserving selection, active drags, stacking order and measured sizes.
-  `replaceEdge(edge)` updates one edge in place and keeps its selection.
-- **Breaking** — `FlowController.viewport`, `structureVersion`, `mode`,
-  `selection`, `marqueeRect`, `draggingNodeIds`, `edgeSelectionVersion`,
-  `edgeAccentVersion`, `pendingConnection` and `activeGuides` now return
-  read-only `ValueListenable` views. Reading `.value` and adding or removing
-  listeners still work. Use controller methods such as `setViewport` and
-  `select` for writes. The controller owns disposal. The list returned by
-  `activeGuides.value` is now unmodifiable.
-- **Breaking** — `NodeFlow.onConnect` now has type
-  `void Function(FlowConnectionRequest)?`. Boolean-returning method references
-  and arrow functions still work. In inline block handlers, remove a final
-  `return true;` and change early exits such as `return false;` to `return;`.
-  Callers can no longer read a result from `onConnect`. Use
-  `isValidConnection` for validation and `addEdge` to accept a request.
-- **Breaking** — `package:node_flow/node_flow.dart` no longer exports
-  `AlignmentSnapResult`, `resolveAlignmentSnap`, `portById`, `MinimapPainter`,
-  `MinimapProjection`, `computeMinimapProjection`, `minimapContentBounds`
-  or `viewportForMinimapTap`. Use `FlowController.activeGuides` to observe
-  snapping, `FlowNode.ports` for port lookup and `Minimap` for the overlay.
-- Deprecated `FlowInteractionMode.panning`. Pan and zoom leave the mode at
-  `idle`. Listen to `FlowController.viewport` for camera changes.
+- **Theming.** `FlowTheme` no longer extends Material's `ThemeExtension`.
+  Remove it from `ThemeData.extensions` and wrap the editor in
+  `FlowThemeScope(data: myFlowTheme, child: const EditorScreen())`.
+  Replace `Theme.of(context).extension<FlowTheme>()` and the deprecated
+  `FlowTheme.resolve(context)` with `FlowTheme.of(context)`. Replace
+  `a.lerp(b, t)` with `FlowTheme.lerp(a, b, t)`. Explicit `NodeFlow(theme: ...)`
+  and the dark fallback still work. See [Theming](README.md#theming) for a
+  Material adapter that supports animated theme changes.
+- **Controller state.** `viewport`, `structureVersion`, `mode`, `selection`,
+  `marqueeRect`, `draggingNodeIds`, `edgeSelectionVersion`, `edgeAccentVersion`,
+  `pendingConnection` and `activeGuides` now expose read-only `ValueListenable`
+  views. Change any explicit `ValueNotifier` types accordingly. Keep reading
+  `.value` and adding or removing listeners. Use `controller.setViewport(view)`
+  and `controller.select(ids)` for writes. The controller disposes the views.
+  The active guide list is now unmodifiable.
+- **Connections.** `NodeFlow.onConnect` now takes a
+  `void Function(FlowConnectionRequest)?`. In inline block handlers, remove
+  the final `return true;` and replace early `return false;` with `return;`.
+  Existing boolean-returning method references and arrow functions still
+  work, but callers can no longer read a result. Validate candidates with
+  `isValidConnection` and accept a request with `controller.addEdge(edge)`.
+- **Exports.** The public library no longer exports `AlignmentSnapResult`,
+  `resolveAlignmentSnap` or `portById`. Observe `controller.activeGuides` and
+  look up ports in `node.ports`. Use `Minimap` for the overlay. Its internals
+  (`MinimapPainter`, `MinimapProjection`, `computeMinimapProjection`,
+  `minimapContentBounds` and `viewportForMinimapTap`) are no longer exported.
+  `Minimap` is now stateful. Use `Widget` for variables previously typed as
+  `StatelessWidget`.
 
-### Canvas behavior
+### Graph updates and camera
 
-- `fitViewOnLoad` waits for the first measured graph, including nodes loaded
-  after mount. A pan, zoom or viewport change cancels a pending fit.
-  Switching back to a controller restores its camera.
-- Wire selection now follows the curve more closely. The canvas skips
-  off-screen wires and keeps the existing dashed appearance.
-- Small mouse movements now count as node clicks, including Shift-clicks.
-  Drags that leave nodes in place no longer commit a move.
-- Deleting a dragged node or cancelling a drag now restores pan and zoom
-  immediately. Cancelled moves return nodes to their starting positions.
-- Navigating with the minimap or pinch zoom now preserves selected nodes
-  and wires. Minimap drags keep a steady scale as the viewport moves.
-- Clicking a port or using a secondary or middle mouse button on the canvas
-  now leaves the selection intact.
-- Clicking or dragging a node now deselects previously selected wires so
-  pressing Delete leaves unrelated wires intact.
+- `controller.sync(nodes: ..., edges: ...)` applies a complete app snapshot
+  by ID with at most one structural notification and no edit callbacks.
+  Retained IDs keep selection, stacking order, measured sizes and live drag
+  positions. Duplicate node or edge IDs throw `ArgumentError`.
+- `controller.replaceEdge(edge)` updates an existing edge while preserving
+  selection and insertion order. It returns `false` for an unknown ID.
+- `fitViewOnLoad` waits for the first non-empty graph and its post-frame size
+  reports, even when data arrives after mount. A viewport change cancels the
+  pending fit. Switching back to a controller on the same canvas keeps its
+  camera. Reload, undo and controller swaps now refresh measurements even
+  when a replacement node has the same ID and dimensions.
+- `FlowInteractionMode.panning` is deprecated. Pan and zoom leave the mode
+  at `idle`. Listen to `controller.viewport` for camera changes.
 
-**Breaking: `FlowTheme` no longer depends on Material.** The library no
-longer imports `package:flutter/material.dart`. It analyzes cleanly on Flutter
-3.50, where `package:flutter/material.dart` is deprecated, and themes the same
-way in Material, Cupertino, and bare `WidgetsApp` apps.
+### Canvas behavior and rendering
 
-- `FlowTheme` is a plain immutable value class instead of a
-  `ThemeExtension<FlowTheme>`. `ThemeData(extensions: [FlowTheme...])` no
-  longer compiles. `Theme.of(context).extension<FlowTheme>()` still compiles
-  but now always returns `null`; read `FlowTheme.of(context)` instead.
-- Added `FlowThemeScope`, an `InheritedTheme` that provides a `FlowTheme` to
-  the canvases below it, and `FlowTheme.of(context)`, which reads the nearest
-  scope and falls back to `FlowTheme.dark()`.
-- `NodeFlow` resolves its palette as explicit `theme:` → nearest
-  `FlowThemeScope` → `FlowTheme.dark()`. Canvases that pass `theme:`, or that
-  rely on the dark default, need no change.
-- `FlowTheme.lerp` is now static: `a.lerp(b, t)` becomes
-  `FlowTheme.lerp(a, b, t)`.
-- `FlowTheme` now compares by value. Rebuilding an equal theme in `build` no
-  longer repaints the canvas.
-- Deprecated `FlowTheme.resolve` in favor of `FlowTheme.of`; it now reads the
-  nearest `FlowThemeScope` and will be removed in 0.4.0.
-- The example app uses Remix `1.0.0-rc.7` on a plain `WidgetsApp` instead of
-  Material, and now needs Flutter 3.44. The package itself still supports
-  Flutter 3.41 and has no dependencies.
-
-Migration, if you registered the palette on `ThemeData`:
-
-```dart
-// Before
-MaterialApp(
-  theme: ThemeData(extensions: [myFlowTheme]),
-  home: const Scaffold(body: EditorScreen()),
-);
-
-// After
-MaterialApp(
-  builder: (context, child) =>
-      FlowThemeScope(data: myFlowTheme, child: child!),
-  home: const Scaffold(body: EditorScreen()),
-);
-```
-
-To keep the palette in `ThemeData`, with a palette per brightness and animated
-theme changes, see "Material apps" under Theming in the README.
+- Small mouse movements preserve clicks and Shift-clicks. A plain node
+  selection or drag clears stale edge selection. Minimap navigation, pinch
+  zoom, port presses and secondary or middle canvas clicks preserve selection.
+  Minimap drags keep a stable scale.
+- Cancelled drags roll back and release pan and zoom. Drags with no net move
+  skip `onMoveCommitted`. The controller returns to idle before the drop
+  callback so the app can sync corrected positions.
+- Updated drag recognition, overflow hit testing and graph/screen coordinate
+  conversions. Trackpad navigation and accessibility scroll actions leave
+  nodes and ports in place.
+- Reworked routing, curve hit testing and dashed painting. The canvas caches
+  edge routes and skips painting off-screen edges. Dashes still animate by
+  default and remain visible with `animateEdges: false`.
+- Isolated canvas layout and paint from its parent and reduced rebuilds on
+  Shift and port highlight changes. A debug assertion explains how to give
+  `NodeFlow` bounded width and height.
+- Added regression coverage for canvas gestures, the minimap, connection
+  previews, marquee selection and alignment guides.
+- `FlowTheme` now compares by value. The example uses Remix on `WidgetsApp`
+  and requires Flutter 3.44. The package still supports Flutter 3.41 with
+  no dependencies beyond the Flutter SDK.
 
 ## 0.2.2
 
