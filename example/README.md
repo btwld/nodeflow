@@ -5,17 +5,17 @@ with four pages:
 
 - **01 · Static camera** — a three-node graph with pan / zoom / fit.
 - **02 · Editing** — node dragging, selection, marquee, snap guides, focus, status, and detail actions.
-- **03 · Edges** — animated bezier, branches, dangling badges.
+- **03 · Edges** — animated dashed Bézier edges, branch handles, accents and a warning badge.
 - **04 · Connect** — ports, drag-to-connect, app-side validation, dedupe.
 
 The page chrome uses [Remix](https://pub.dev/packages/remix) `1.0.0-rc.7` and
-its icon font on a plain `WidgetsApp`; `lib/demo_shell.dart` holds the styles.
+its icon font on a plain `WidgetsApp`. `lib/demo_shell.dart` holds the styles.
 Remix needs Flutter 3.44 or later, so this example does too. The `node_flow`
-package itself has no dependencies and still supports Flutter 3.41. To work on
+package depends only on the Flutter SDK and supports Flutter 3.41. To work on
 the package with Flutter 3.41 to 3.43, run `flutter pub get --no-example` and
 `flutter test --no-pub` in the repository root.
 
-Run it with:
+Run the demo from `example/`.
 
 ```sh
 flutter run
@@ -25,16 +25,16 @@ flutter run
 
 On **02 · Editing**, use **Focus Alpha** to center that node without changing
 zoom. **Toggle Alpha status** switches its card between Idle and Running through
-`updateNodeData`. This is sample application data, not an execution engine.
-Selection and node position survive the update. Both controls safely do nothing
-if Alpha has been deleted. Double-click or right-click a node to open a Remix details dialog.
-The canvas supplies the node callback; the application owns the dialog. Node
-widgets remain app-defined, so embedded buttons keep their own gestures.
+`updateNodeData`. Selection and node position survive the update. Both controls
+do nothing if Alpha has been deleted. Double-click or right-click a node to
+open a Remix details dialog. Embedded buttons keep their own gestures.
 
 The Connect demo uses `isValidConnection` to keep occupied inputs from being
-highlighted or accepted. Its application callback checks again before adding
-an edge. This single-input rule belongs to the demo, not the package. Edge
-labels are metadata; the TRUE/FALSE labels are port labels.
+highlighted or accepted. Its `onConnect` handler checks the same rule again
+before calling `addEdge`.
+
+On **03 · Edges**, the TRUE/FALSE labels belong to branch ports.
+`FlowEdge.label` stores application metadata.
 
 ## Browser integration tests
 

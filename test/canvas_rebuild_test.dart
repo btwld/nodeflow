@@ -77,6 +77,32 @@ Widget _canvas(
 );
 
 void main() {
+  for (final axis in Axis.values) {
+    testWidgets('reports unbounded canvas constraints on $axis', (
+      tester,
+    ) async {
+      final controller = _graph();
+      await tester.pumpWidget(
+        host(
+          SingleChildScrollView(
+            scrollDirection: axis,
+            child: _canvas(controller),
+          ),
+        ),
+      );
+
+      expect(
+        tester.takeException(),
+        isA<AssertionError>().having(
+          (error) => error.message,
+          'message',
+          contains('NodeFlow requires bounded width and height'),
+        ),
+      );
+      expect(controller.lastKnownScreenSize, isNull);
+    });
+  }
+
   testWidgets('canvas updates stay inside the host under loose constraints', (
     tester,
   ) async {

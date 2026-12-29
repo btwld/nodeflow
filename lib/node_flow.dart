@@ -3,7 +3,7 @@
 /// The canvas is domain-agnostic: node visuals come from the app through a
 /// `nodeBuilder`, node data is generic, and serialization stays with the
 /// caller. Rendering is layered (grid, edges, nodes, overlays) with
-/// Flutter-native (`ChangeNotifier`/`ValueNotifier`) state.
+/// read-only `ValueListenable` views of controller state and per-node notifiers.
 library;
 
 // Models

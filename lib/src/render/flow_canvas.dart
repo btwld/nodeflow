@@ -28,6 +28,9 @@ import 'unbounded.dart';
 /// Node visuals are entirely app-defined through [nodeBuilder]; the canvas owns
 /// camera (pan/zoom), the dotted grid, node positioning, selection, drag,
 /// marquee, edges, and drag-to-connect. State lives on [controller].
+///
+/// The canvas fills its parent and requires bounded width and height. Use
+/// [Expanded] in a bounded [Row] or [Column], or give it a finite [SizedBox].
 class NodeFlow<T, E> extends StatefulWidget {
   const NodeFlow({
     super.key,
@@ -69,6 +72,7 @@ class NodeFlow<T, E> extends StatefulWidget {
   /// Fits each controller once on this canvas, after the first non-empty graph
   /// has been measured. Nodes may arrive after mount. Changing the viewport
   /// before measurement cancels the fit, including a user pan or zoom.
+  /// Set this to `false` to keep the controller's initial viewport.
   final bool fitViewOnLoad;
 
   /// How edges are routed between ports. Defaults to [FlowEdgeStyle.bezier].
@@ -91,8 +95,8 @@ class NodeFlow<T, E> extends StatefulWidget {
   final bool snapGuides;
 
   /// Called when a drag-to-connect gesture drops on a compatible target port
-  /// with a normalized [FlowConnectionRequest]. The canvas never mutates the
-  /// graph; add an edge through the controller to accept the request.
+  /// with a normalized [FlowConnectionRequest]. Accept the request by adding
+  /// an edge through the controller. Return early to decline it.
   ///
   /// Duplicate connections never reach this callback. Use [isValidConnection]
   /// to reject candidates during hover and drop.
@@ -620,17 +624,31 @@ class _NodeFlowState<T, E> extends State<NodeFlow<T, E>>
 
   @override
   Widget build(BuildContext context) {
-    // Tight constraints bound relayout even when the host gives us loose
-    // constraints. Keep canvas repaints inside the same viewport.
-    return SizedBox.expand(child: RepaintBoundary(child: _buildCanvas()));
+    return ConstraintsTransformBox(
+      constraintsTransform: _viewportConstraints,
+      child: RepaintBoundary(child: _buildCanvas()),
+    );
   }
+
+  // Tight bounds isolate relayout under loose parents. Leave an unbounded
+  // axis loose so LayoutBuilder can report the problem before expansion.
+  static BoxConstraints _viewportConstraints(BoxConstraints constraints) =>
+      BoxConstraints.tightForFinite(
+        width: constraints.maxWidth,
+        height: constraints.maxHeight,
+      );
 
   Widget _buildCanvas() {
     final theme = _theme;
     return LayoutBuilder(
       builder: (context, constraints) {
-        _controller.lastKnownScreenSize = constraints.biggest;
+        assert(
+          constraints.hasBoundedWidth && constraints.hasBoundedHeight,
+          'NodeFlow requires bounded width and height. Use Expanded in a '
+          'bounded Row or Column, or wrap NodeFlow in a finite SizedBox.',
+        );
         final size = constraints.biggest;
+        _controller.lastKnownScreenSize = size;
 
         return Listener(
           key: _rootKey,

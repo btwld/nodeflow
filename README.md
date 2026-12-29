@@ -10,40 +10,39 @@ dependencies beyond the Flutter SDK.
 
 ## Features
 
-- **Infinite canvas** — pan/zoom viewport (`InteractiveViewer`-backed) with
-  trackpad/mouse disambiguation, `fitView`, `zoomTo`, and `centerOnNode`.
-- **App-defined nodes** — every node is rendered by your `nodeBuilder`; node
-  payloads are generic (`FlowNode<T>`), and the canvas auto-measures each
-  node's laid-out size.
-- **Dragging & selection** — single and multi-node drag, locked nodes, grid
-  snap on commit, click/toggle/select-all, and shift-drag marquee selection.
-- **Alignment snap guides** — Figma-style soft snapping against other nodes
-  with dashed guide lines while dragging; the capture radius is a constant
-  screen distance (`FlowController.snapGuideThreshold`, 8px) at every zoom.
-- **Ports & connections** — input/output ports on any node side, drag-to-connect
-  with compatible-port detection, a live connection preview, and normalized
-  `onConnect` requests and optional application validation during hover/drop
-  (the canvas never mutates your graph).
-- **Edges** — bezier, smoothstep, or straight routing with React-Flow-compatible
-  path math, optional animated flowing dash, hit-testing, selection,
-  per-edge accent colors, and warning badges on resolvable marked edges.
-- **Minimap** — pannable overview with a viewport indicator.
-- **Zero-dependency theming** — pass a `FlowTheme`, provide one with a
-  `FlowThemeScope`, or use the built-in dark palette. No Material import is
-  required.
+- Pan and zoom an infinite graph, fit it to the viewport or center on a node.
+- Build nodes from typed app data. The canvas reports their sizes after layout.
+- Drag one or more nodes, lock them, select with Shift-drag and snap to a grid
+  or alignment guides. Guides engage within 8 logical pixels by default at
+  any zoom level.
+- Drag between input and output ports on any side. Validate proposed
+  connections while hovering and on drop.
+- Route dashed edges as Bézier curves, rounded orthogonal paths (smoothstep)
+  or straight lines. Highlight edges independently of selection.
+- Pan from the minimap and customize the canvas with a `FlowTheme`.
 
-The canvas is deliberately unopinionated about persistence and history:
-serialization and undo/redo stay in your app, wired through controller
-callbacks (`onMoveCommitted`, `onDeleted`, `onEdgesDeleted`).
+Your app owns persistence and undo. Record edits with `onMoveCommitted`,
+`onDeleted` and `onEdgesDeleted`, then apply saved graphs with `sync`.
 
 ## Getting started
 
+The package requires Flutter 3.41 or later. The [Remix example](example/)
+requires Flutter 3.44. For upgrades from 0.2.x, see the
+[0.3.0 migration notes](CHANGELOG.md#030).
+
 ```yaml
 dependencies:
-  node_flow: ^0.2.2
+  node_flow: ^0.3.0
 ```
 
 ## Usage
+
+Give `NodeFlow` bounded width and height. Use `Expanded` in a bounded
+`Row` or `Column`, or a `SizedBox` with finite dimensions inside a scroll
+view. Mount one canvas per controller and dispose the controller when done.
+
+This screen starts with an edge from Hello to World. Drag from Hello's
+output to Flutter's input to add another edge.
 
 ```dart
 import 'package:flutter/widgets.dart';
@@ -57,41 +56,59 @@ class EditorScreen extends StatefulWidget {
 }
 
 class _EditorScreenState extends State<EditorScreen> {
-  late final FlowController<String, void> controller;
+  final controller = FlowController<String, void>();
 
   @override
   void initState() {
     super.initState();
-    controller = FlowController<String, void>();
-    _setUpGraph();
+    controller.sync(
+      nodes: [
+        FlowNode(
+          id: 'a',
+          type: 'card',
+          data: 'Hello',
+          position: GraphPosition.fromXY(80, 120),
+          ports: const [
+            FlowPort(id: 'out', side: PortSide.right, kind: PortKind.output),
+          ],
+        ),
+        for (final (id, title, y) in [
+          ('b', 'World', 60.0),
+          ('c', 'Flutter', 180.0),
+        ])
+          FlowNode(
+            id: id,
+            type: 'card',
+            data: title,
+            position: GraphPosition.fromXY(420, y),
+            ports: const [
+              FlowPort(id: 'in', side: PortSide.left, kind: PortKind.input),
+            ],
+          ),
+      ],
+      edges: [
+        FlowEdge(
+          id: 'a:out-b:in',
+          sourceNodeId: 'a',
+          sourcePortId: 'out',
+          targetNodeId: 'b',
+          targetPortId: 'in',
+        ),
+      ],
+    );
   }
 
-  void _setUpGraph() {
-    controller.addNode(FlowNode(
-      id: 'a',
-      type: 'card',
-      data: 'Hello',
-      position: const GraphPosition(Offset(80, 120)),
-      ports: const [
-        FlowPort(id: 'out', side: PortSide.right, kind: PortKind.output),
-      ],
-    ));
-    controller.addNode(FlowNode(
-      id: 'b',
-      type: 'card',
-      data: 'World',
-      position: const GraphPosition(Offset(420, 200)),
-      ports: const [
-        FlowPort(id: 'in', side: PortSide.left, kind: PortKind.input),
-      ],
-    ));
-    controller.addEdge(FlowEdge(
-      id: 'a:out-b:in',
-      sourceNodeId: 'a',
-      sourcePortId: 'out',
-      targetNodeId: 'b',
-      targetPortId: 'in',
-    ));
+  void _connect(FlowConnectionRequest request) {
+    controller.addEdge(
+      FlowEdge(
+        id: '${request.sourceNodeId}:${request.sourcePortId}-'
+            '${request.targetNodeId}:${request.targetPortId}',
+        sourceNodeId: request.sourceNodeId,
+        sourcePortId: request.sourcePortId,
+        targetNodeId: request.targetNodeId,
+        targetPortId: request.targetPortId,
+      ),
+    );
   }
 
   @override
@@ -104,161 +121,171 @@ class _EditorScreenState extends State<EditorScreen> {
   Widget build(BuildContext context) {
     return NodeFlow<String, void>(
       controller: controller,
-      nodeBuilder: (context, node) => SizedBox(
+      onConnect: _connect,
+      nodeBuilder: (context, node) => Container(
         width: 200,
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            color: const Color(0xFF1C1C21),
-            borderRadius: BorderRadius.circular(8),
-          ),
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Text(
-              node.data,
-              style: const TextStyle(color: Color(0xFFFFFFFF)),
-            ),
+        padding: const EdgeInsets.all(16),
+        color: const Color(0xFF1C1C21),
+        child: Text(
+          node.data,
+          style: const TextStyle(
+            inherit: false,
+            fontSize: 16,
+            color: Color(0xFFFFFFFF),
           ),
         ),
       ),
-      onConnect: (request) {
-        controller.addEdge(FlowEdge(
-          id: '${request.sourceNodeId}:${request.sourcePortId}-'
-              '${request.targetNodeId}:${request.targetPortId}',
-          sourceNodeId: request.sourceNodeId,
-          sourcePortId: request.sourcePortId,
-          targetNodeId: request.targetNodeId,
-          targetPortId: request.targetPortId,
-        ));
-      },
     );
   }
 }
 ```
 
-In a Material app, put the screen inside a `Scaffold` or `Material`; otherwise
-node text inherits Flutter's large underlined fallback style.
+## Keeping an app graph in sync
 
-See [`example/`](example/) for a runnable demo covering static graphs, editing,
-edge styles, and drag-to-connect.
+Pass a **complete snapshot** to `controller.sync(nodes: ..., edges: ...)`
+when loading a document, undoing an edit or receiving updated app state.
+It removes omitted IDs. Duplicate IDs within either collection throw
+`ArgumentError` before changes are applied. A sync fires no edit callbacks
+and at most one structural notification.
+
+Retained IDs keep selection, stacking order and measured sizes. App positions
+apply immediately except on actively dragged nodes, which keep their live
+positions and rollback points. Removing the drag source cancels the drag.
+You can sync corrected positions in `onMoveCommitted` after the drag ends.
+
+The controller reuses objects with unchanged content, comparing payloads
+with `==`. It disposes removed or replaced objects it owns. Read the current
+objects through `getNode` and `getEdge` after syncing. Your app remains
+responsible for resources held by the payloads.
+
+For a single change, `updateNodeData` preserves the node's geometry, ports,
+lock state, selection and connections. Return a new payload from the updater.
+Use `replaceNode` to change ports or other node fields. Use `replaceEdge`
+to update an edge by ID while preserving its selection and drawing order.
+All other edge fields, including the accent, come from the replacement.
+These methods return `false` for unknown IDs.
+
+```dart
+controller.updateNodeData('a', (title) => title.toUpperCase());
+controller.replaceEdge(
+  FlowEdge<void>(
+    id: 'a:out-b:in',
+    sourceNodeId: 'a',
+    sourcePortId: 'out',
+    targetNodeId: 'b',
+    targetPortId: 'in',
+    label: 'Needs review',
+    dangling: true,
+  ),
+);
+```
+
+`FlowEdge.label` is app metadata. The canvas paints a warning badge for
+`dangling: true` when both endpoints resolve. It skips edges with missing
+nodes or ports and leaves label rendering to your app.
+
+## Observing controller state
+
+The controller exposes read-only `ValueListenable` views for `viewport`,
+`structureVersion`, `mode`, `selection`, `marqueeRect`, `draggingNodeIds`,
+`edgeSelectionVersion`, `edgeAccentVersion`, `pendingConnection` and
+`activeGuides`. Read `.value`, use a `ValueListenableBuilder` or pair
+`addListener` with `removeListener`. The controller owns their disposal.
+Selection, drag membership and active guide collections are unmodifiable.
+
+```dart
+controller.select({'a', 'b'});
+final selectedIds = controller.selection.value;
+if (selectedIds.contains('a')) {
+  controller.setViewport(controller.viewport.value.copyWith(zoom: 1.5));
+}
+```
+
+Individual nodes still expose `ValueNotifier`s such as `node.position`.
+Use controller methods to change selection so the node and edge flags
+stay in sync. Plain node selection and dragging clear edge selection. To extend
+a selection while keeping selected edges, use `select(ids, additive: true)`.
+Listen to `viewport` for camera changes. Pan and zoom leave `mode` at `idle`.
+
+## Fitting and navigation
+
+By default, `fitViewOnLoad` fits the first non-empty graph once per
+controller on a mounted canvas. It waits for post-frame size reports from
+all nodes, including nodes added after mount and zero-sized placeholders
+that later grow. Panning, zooming or changing the viewport while waiting
+cancels the fit. Switching back to the same controller restores its camera.
+
+Use `fitViewOnLoad: false` to keep a saved initial viewport. A manual
+`fitView()` uses the bounds available immediately, so wait for measurement
+if you need the rendered sizes. Once the canvas has reported its size,
+these operations use the public `controller.lastKnownScreenSize`.
+
+```dart
+controller.fitView(padding: 0.1, maxZoom: 1.5);
+controller.zoomTo(1.25);
+controller.centerOnNode('a'); // Keeps the current zoom.
+```
+
+Headless callers can supply the size explicitly with
+`controller.fitView(screenSize: const Size(800, 600))` or
+`controller.centerOnNode('a', const Size(800, 600))`. Fitting and centering
+do nothing without a usable canvas size.
 
 ## Connection validation
 
-Pass an optional `isValidConnection` predicate to reject a proposed edge while
-it is being dragged. It receives the same output-to-input-normalized request as
-`onConnect`. The canvas checks port direction, self-connections, and duplicate
-port pairs first; invalid targets are not highlighted and never reach
-`onConnect`. It checks again at drop time in case application state changed.
+The canvas normalizes each request from output to input and rejects
+self-connections, incompatible directions and duplicate port pairs. It calls
+`isValidConnection` during hover and again on drop. Rejected ports receive
+no highlight. To allow only one connection per input, use this version of
+the canvas inside `_EditorScreenState.build`.
 
 ```dart
-NodeFlow<String, void>(
+return NodeFlow<String, void>(
   controller: controller,
   nodeBuilder: (context, node) => Text(node.data),
   isValidConnection: (request) => !controller.edges.any(
-    (edge) => edge.targetNodeId == request.targetNodeId &&
+    (edge) =>
+        edge.targetNodeId == request.targetNodeId &&
         edge.targetPortId == request.targetPortId,
   ),
-  onConnect: (request) {
-    // Recheck application rules before writing if state can change here.
-    if (controller.edges.any((edge) =>
-        edge.targetNodeId == request.targetNodeId &&
-        edge.targetPortId == request.targetPortId)) return;
-    controller.addEdge(FlowEdge<void>(
-      id: '${request.sourceNodeId}:${request.sourcePortId}-'
-          '${request.targetNodeId}:${request.targetPortId}',
-      sourceNodeId: request.sourceNodeId,
-      sourcePortId: request.sourcePortId,
-      targetNodeId: request.targetNodeId,
-      targetPortId: request.targetPortId,
-    ));
-  },
+  onConnect: _connect,
 );
 ```
 
-This single-input rule is just an example. Your application decides type,
-cardinality, and cycle policy. The predicate should be synchronous and must not
-mutate the graph. Direct `controller.addEdge` calls are unaffected.
-`onConnect` returns `void`. Call `controller.addEdge` in the handler to accept
-the request, or return early without adding an edge.
-
-## Node data and navigation
-
-Application status belongs in your node data. For example, with a
-`FlowController<JobData, void>` whose immutable `JobData` provides `copyWith`:
-
-```dart
-controller.updateNodeData(
-  'job-1',
-  (data) => data.copyWith(status: JobStatus.running),
-);
-```
-
-Render that status with your own badge, progress indicator, or buttons in
-`nodeBuilder`. The update rebuilds the node while preserving its position,
-selection, ports, lock state, and connections. It returns `false` for an unknown
-node ID. The updater must return a new value without mutating the controller
-or previous data. As with `replaceNode`, the old node's notifiers are disposed;
-release application-owned resources separately when necessary.
-
-Once the canvas is laid out, navigate to a node without measuring the canvas:
-
-```dart
-controller.centerOnNode('job-1');
-```
-
-This immediately centers the node at the current zoom. Headless callers can
-still pass a size: `controller.centerOnNode('job-1', const Size(800, 600))`.
-Before a canvas size is known, or if the node is missing, centering does nothing.
-`fitView()` fits the whole graph; `zoomTo()` changes the zoom. Animated navigation
-is not currently provided. Try **Focus Alpha** and **Toggle Alpha status** on the
-[editing demo](example/lib/pages/editing_page.dart) for a runnable example.
+Keep the predicate synchronous and free of side effects. `onConnect` returns
+`void`. Accept the request by adding the edge, as in `_connect`, or return
+early to decline. Programmatic `addEdge` calls bypass the predicate.
+See the [Connect demo](example/lib/pages/connect_page.dart).
 
 ## Edge accents
 
-Edges paint in `FlowTheme.edge`. Give one its own color when the app needs to
-say something about it — a traversed path, a failing branch, a data type —
-without borrowing selection, which belongs to the user:
+Edges use animated dashes by default. Set `animateEdges: false` for static
+dashes. A selected edge uses `FlowTheme.edgeSelected`. Other edges use
+their own `accent` if set, then `FlowTheme.edge`.
 
 ```dart
-controller.setEdgeAccent('a-b', const Color(0xFF17A398));
-controller.clearEdgeAccents(); // back to the theme color
+controller.setEdgeAccent('a:out-b:in', const Color(0xFF17A398));
+controller.clearEdgeAccents(); // Clears accents across the graph.
 ```
-
-`FlowEdge(accent: ...)` seeds the color up front instead. Selection still wins:
-a selected edge paints in `FlowTheme.edgeSelected` whatever its accent, so the
-two channels never fight.
 
 ## Node actions
 
-Use optional `onNodeTap`, `onNodeDoubleTap`, and `onNodeContextMenu` callbacks to
-open app-owned details, menus, or routes. Primary tap updates selection before
-calling `onNodeTap`; when a double-tap callback is present, Flutter delays a
-single tap while it checks for a second tap. A double tap selects the node once
-and calls only `onNodeDoubleTap`. Secondary click and touch long press call
-`onNodeContextMenu` with global logical coordinates; they do not change
-selection. Interactive child widgets retain their own gestures.
+A primary tap updates selection immediately. If you provide
+`onNodeDoubleTap`, only the `onNodeTap` callback waits for the double-tap
+interval. A double tap applies selection once and calls only
+`onNodeDoubleTap`. Secondary clicks and touch long presses call
+`onNodeContextMenu` with global logical coordinates and leave selection
+unchanged. Interactive child widgets retain their gestures.
 
-```dart
-NodeFlow<String, void>(
-  controller: controller,
-  nodeBuilder: (context, node) => Text(node.data),
-  onNodeDoubleTap: (node) => showDialog<void>(
-    context: context,
-    builder: (context) => AlertDialog(title: Text(node.data)),
-  ),
-);
-```
-
-The [editing demo](example/lib/pages/editing_page.dart) opens a details dialog
-from double-click and right-click. No built-in panel or router is required.
+The [Editing demo](example/lib/pages/editing_page.dart) opens a details
+dialog on double-click or right-click and shows how to focus a node and
+update its status.
 
 ## Theming
 
-The upcoming 0.3.0 release replaces the Material `ThemeExtension` from 0.2.x
-with a plain immutable `FlowTheme`. The canvas uses the same theming API in
-Material, Cupertino, and bare `WidgetsApp` apps. See the
-[migration guide](CHANGELOG.md#unreleased) for the breaking changes.
-
-Resolution order: explicit `theme:` → nearest `FlowThemeScope` → dark defaults.
+`FlowTheme` is an immutable value that works in Material, Cupertino and
+bare `WidgetsApp` apps. An explicit `theme` wins over the nearest
+`FlowThemeScope`. Without either, the canvas uses `const FlowTheme.dark()`.
 
 ```dart
 // 1. Explicit, for one canvas. This always wins.
@@ -280,26 +307,21 @@ FlowThemeScope(
 // 3. Nothing: the built-in dark palette, `FlowTheme.dark()`.
 ```
 
-To cover every route, put the scope above the navigator, for example in the
-`builder` of `WidgetsApp`, `MaterialApp`, or `CupertinoApp`. Scopes do not
-merge: the nearest one supplies the whole palette. Read the palette yourself
-with `FlowTheme.of(context)`.
-
-Themes compare by value, so it is fine to build one from your design tokens
-inside `build`: an equal theme does not repaint the canvas. The only built-in
-palette is dark; for a light canvas, pass your own colors.
+To cover every route, put the scope above the navigator in the app's
+`builder`. The nearest scope supplies the whole palette. Read it with
+`FlowTheme.of(context)`. Themes compare by value, so rebuilding an equal
+theme leaves the canvas paint unchanged.
 
 ### Material apps: keeping the palette in `ThemeData`
 
-Through 0.2.x `FlowTheme` was itself a Material `ThemeExtension`. If you want
-the canvas palette to stay in your `ThemeData`, so it switches and animates
-with `theme` and `darkTheme`, wrap it in an extension that your app owns and
-feed a `FlowThemeScope` from it:
+To animate the palette along with Material's `theme` and `darkTheme`, put
+an app-owned extension in `ThemeData` and feed a `FlowThemeScope` from it.
+Use your app's Material import alongside `package:node_flow/node_flow.dart`.
+On Flutter 3.41 the Material import is `package:flutter/material.dart`.
+Apps using the standalone Material package can use
+`package:material_ui/material_ui.dart`.
 
 ```dart
-import 'package:flutter/material.dart';
-import 'package:node_flow/node_flow.dart';
-
 /// Carries a [FlowTheme] on Material's `ThemeData`.
 class FlowThemeExtension extends ThemeExtension<FlowThemeExtension> {
   const FlowThemeExtension(this.data);
@@ -311,8 +333,7 @@ class FlowThemeExtension extends ThemeExtension<FlowThemeExtension> {
       FlowThemeExtension(data ?? this.data);
 
   @override
-  FlowThemeExtension lerp(FlowThemeExtension? other, double t) =>
-      other == null
+  FlowThemeExtension lerp(FlowThemeExtension? other, double t) => other == null
       ? this
       : FlowThemeExtension(FlowTheme.lerp(data, other.data, t));
 }
@@ -347,8 +368,6 @@ MaterialApp(
   home: const Scaffold(body: EditorScreen()),
 );
 ```
-
-Use whichever Material import your app already has; the recipe is the same.
 
 ## License
 

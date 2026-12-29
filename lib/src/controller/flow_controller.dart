@@ -885,7 +885,7 @@ class FlowController<T, E> extends ChangeNotifier {
     _applySelection(next);
   }
 
-  /// Clears the selection.
+  /// Clears node selection. Use [clearEdgeSelection] to clear selected edges.
   void clearSelection() => _applySelection(const <String>{});
 
   /// Toggles [id] in the selection.
@@ -1015,7 +1015,8 @@ class FlowController<T, E> extends ChangeNotifier {
   void zoomOut({Size? screenSize}) =>
       zoomTo(_viewport.value.zoom / 1.2, screenSize: screenSize);
 
-  /// Fits all node bounds into view.
+  /// Fits the current node bounds into view immediately. For the initial
+  /// fit after node measurement, use `NodeFlow.fitViewOnLoad`.
   ///
   /// [padding] is a fraction of each screen dimension reserved as margin on
   /// each side (0.2 == 20%). The resulting zoom is clamped to
