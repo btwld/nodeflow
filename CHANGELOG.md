@@ -7,9 +7,10 @@
 - **Theming.** `FlowTheme` no longer extends Material's `ThemeExtension`.
   Remove it from `ThemeData.extensions` and wrap the editor in
   `FlowThemeScope(data: myFlowTheme, child: const EditorScreen())`.
-  Replace `Theme.of(context).extension<FlowTheme>()` and the deprecated
-  `FlowTheme.resolve(context)` with `FlowTheme.of(context)`. Replace
-  `a.lerp(b, t)` with `FlowTheme.lerp(a, b, t)`. Explicit `NodeFlow(theme: ...)`
+  `Theme.of(context).extension<FlowTheme>()` still compiles but now returns
+  `null`. Replace this lookup and the deprecated `FlowTheme.resolve(context)`
+  with `FlowTheme.of(context)`. Replace `a.lerp(b, t)` with
+  `FlowTheme.lerp(a, b, t)`. Explicit `NodeFlow(theme: ...)`
   and the dark fallback still work. See [Theming](README.md#theming) for a
   Material adapter that supports animated theme changes.
 - **Controller state.** `viewport`, `structureVersion`, `mode`, `selection`,
@@ -51,10 +52,16 @@
 
 ### Canvas behavior and rendering
 
-- Small mouse movements preserve clicks and Shift-clicks. A plain node
-  selection or drag clears stale edge selection. Minimap navigation, pinch
-  zoom, port presses and secondary or middle canvas clicks preserve selection.
-  Minimap drags keep a stable scale.
+- A plain node click or drag clears edge selection. Programmatic
+  `controller.select(ids)` and `controller.selectAll()` now also clear edge
+  selection when they select at least one existing node. Use
+  `controller.select(ids, additive: true)` to keep selected edges.
+- With `onNodeDoubleTap` set, the first tap now updates selection immediately.
+  Only `onNodeTap` waits for the double-tap interval. A Shift-double-click
+  toggles the node once and preserves the rest of the selection.
+- Small mouse movements preserve clicks and Shift-clicks. Minimap navigation,
+  pinch zoom, port presses and secondary or middle canvas clicks preserve
+  selection. Minimap drags keep a stable scale.
 - Cancelled drags roll back and release pan and zoom. Drags with no net move
   skip `onMoveCommitted`. The controller returns to idle before the drop
   callback so the app can sync corrected positions.
